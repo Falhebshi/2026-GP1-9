@@ -1,8 +1,6 @@
-# RCRC Sample Analysis
+# RCRC sample analysis
 
-## Overview
-
-Jaadah uses an authorized RCRC traffic sample as a **development reference** for understanding the structure and behavior of detector-level traffic data.
+Jaadah uses an authorized RCRC traffic sample, from site 1028, as a **development reference** for understanding the structure and behavior of detector-level traffic data.
 
 The sample is not from Jaadah's target intersection. It is therefore not used to estimate traffic demand for the case-study intersection or to represent its measured traffic conditions.
 
@@ -24,19 +22,18 @@ analysis/rcrc_sample/rcrc_sample_analysis.py
 The source workbook and every output derived from it are stored outside the Git repository.
 
 The current reference contains one week: 18 detectors with 672 quarter-hour
-observations each, equivalent to five workdays (Sunday–Thursday), one Friday
+observations each, equivalent to five Sunday–Thursday workdays, one Friday
 and one Saturday. Under the interval-end convention, boundary observations
 span partial calendar dates; these are not additional complete sample days.
 This is too little evidence to establish detailed weekend shapes or a robust
 separate distribution of random daily traffic levels. All fitted parameters
 are development references, not universal traffic properties.
 
-The sample’s interval-end timestamps span 28 April 2024 at 00:00 through 4 May 2024 at 23:45, using the assumed Asia/Riyadh timezone (UTC+03:00). Under Jaadah’s interval-end interpretation, the corresponding interval-start coverage also includes the final 15-minute interval of 27 April and ends before the final interval of 4 May.
+The sample’s interval-end timestamps span 28 April 2024 at 00:00 through 4 May 2024 at 23:45, using the assumed Asia/Riyadh timezone, UTC+03:00. Under Jaadah’s interval-end interpretation, the corresponding interval-start coverage also includes the final 15-minute interval of 27 April and ends before the final interval of 4 May.
 
 The sample period falls outside Ramadan and the major nationwide Eid holidays. However, it includes a KSU extended-weekend academic break on Thursday, 2 May 2024. The current analysis still classifies that Thursday as a workday; the effect of the academic break is not isolated from the workday reference. Therefore, the five observed workdays should not be assumed to represent a completely typical academic week.
----
 
-## Role in the Jaadah Pipeline
+## Role in the Jaadah pipeline
 
 The analysis supports the development of the synthetic traffic source.
 
@@ -61,18 +58,16 @@ Jaadah Traffic Pipeline
 
 The analysis does not directly produce SUMO demand and does not configure the traffic simulation.
 
-Its purpose is to identify statistical and structural characteristics that can inform synthetic detector-level traffic generation while real observations from the target study area are unavailable.
+Its purpose is to identify statistical and structural characteristics that inform synthetic detector-level traffic generation. The study intersection's own data, the site 1444 report, reaches Jaadah through the [RCRC traffic feed](rcrc_traffic_feed.md); the synthetic source remains for development and testing.
 
----
-
-## Data and Repository Boundaries
+## Data and repository boundaries
 
 The private traffic sample is intentionally kept outside the repository.
 
 Authorized team members should use the following local structure:
 
 ```text
-GitHub/
+<parent-of-repository>/
 ├── 2026-GP1-9/
 │   └── analysis/
 │       └── rcrc_sample/
@@ -105,9 +100,7 @@ derived statistics or summaries
 
 This keeps the analysis reproducible for authorized team members without publishing restricted traffic-data artifacts.
 
----
-
-## Expected Source Structure
+## Expected source structure
 
 The analysis expects the workbook to contain a worksheet named:
 
@@ -131,9 +124,7 @@ rejected by validation.
 
 The script reads the workbook but does not modify it.
 
----
-
-## Timestamp Interpretation
+## Timestamp interpretation
 
 For Jaadah's internal analysis, each source timestamp is treated as the **end of a 15-minute observation interval**.
 
@@ -170,9 +161,7 @@ Changing the calendar grouping requires regenerating the derived profiles with
 the corrected script. Any synthetic-source consumer must also classify an
 interval-ending observation by its interval-start day, especially at midnight.
 
----
-
-## Validation Before Analysis
+## Validation before analysis
 
 The script validates the source before generating any profiles.
 
@@ -183,7 +172,7 @@ It checks that:
 - required values are not missing,
 - exact duplicate rows are absent,
 - duplicate detector/timestamp pairs are absent,
-- traffic volumes are finite, whole-number numeric counts (including values such as `12.0`),
+- traffic volumes are finite, whole-number numeric counts, including values such as `12.0`,
 - traffic volumes are non-negative,
 - timestamps are loaded as datetime values,
 - site identifiers are numeric,
@@ -217,11 +206,9 @@ excluding records or overwriting earlier results.
 
 This separation between **validation** and **profiling** helps ensure that generated statistics are based on structurally consistent source data.
 
----
+## Analysis performed
 
-# Analysis Performed
-
-## 1. Detector-Level Volume Profiles
+### 1. Detector-level volume profiles
 
 For each detector, the script calculates descriptive traffic statistics including:
 
@@ -239,9 +226,7 @@ These profiles capture differences in traffic magnitude between detector streams
 
 This is useful for synthetic generation because the synthetic source should not assign the same traffic baseline to every detector.
 
----
-
-## 2. Time-of-Day Profiles
+### 2. Time-of-day profiles
 
 The analysis calculates traffic behavior across 15-minute periods of the day.
 
@@ -264,9 +249,7 @@ These profiles describe how expected traffic volume changes across the day.
 
 They provide the synthetic source with a reference for representing patterns such as higher and lower traffic periods rather than generating traffic around a constant daily mean.
 
----
-
-## 3. Day and Day-Type Profiles
+### 3. Day and day-type profiles
 
 The script summarizes traffic by calendar day and also groups observations into the following day types:
 
@@ -285,13 +268,13 @@ They should be compared with their coverage in view.
 Workday slot means form the expected temporal reference. For each weekend
 type, the observed aggregate detector-slot mean is divided by the matching
 workday mean. These ratios are smoothed with a centered five-slot rolling
-mean (75 minutes), wrapping the 96-slot daily template at midnight. This
-wraps within the same day-type template, not into a neighbouring day's data.
+mean of 75 minutes, wrapping the 96-slot daily template at midnight. This
+wraps within the same day-type template, not into a neighboring day's data.
 Multiplying the workday curve by the smoothed ratio gives the weekend
 expected curve, rescaled to preserve that weekend type's observed mean level.
 Broad weekend differences remain, while single-slot spikes are reduced.
 
-This deterministic smoothing is a modelling assumption, not evidence of a
+This deterministic smoothing is a modeling assumption, not evidence of a
 well-estimated weekend pattern. `observed_mean_volume` preserves the raw
 aggregate statistic; `mean_volume`, `day_type_mean_volume` and
 `normalized_shape` describe the expected curve consumed by the generator.
@@ -325,19 +308,17 @@ This allows the analysis to distinguish changes in both:
 
 The resulting day-type patterns are used only as development-time reference behavior and should not be interpreted as measured behavior at Jaadah's target intersection.
 
----
-
-## 4. Cross-Detector Dependence
+### 4. Cross-detector dependence
 
 Traffic streams at an intersection do not necessarily vary independently.
 
 To examine this, the analysis calculates detector-to-detector correlation in several forms.
 
-### Raw correlation
+**Raw correlation**
 
 Correlation is first calculated directly from detector traffic-volume series.
 
-### Time-of-day-adjusted residual correlation
+**Time-of-day-adjusted residual correlation**
 
 Expected detector traffic is its workday slot mean multiplied by the smoothed
 day-type adjustment. This expected behavior is removed before correlation is
@@ -345,7 +326,7 @@ calculated again, keeping broad weekend differences out of the residual baseline
 
 This helps distinguish shared short-term variation from correlation that exists simply because multiple detectors rise and fall during similar periods of the day.
 
-### Day- and time-adjusted residual correlation
+**Day- and time-adjusted residual correlation**
 
 A further calculation removes both:
 
@@ -373,7 +354,7 @@ slot expectations remain intact. Matrix entries use available paired residuals.
 The 672 observations per detector are useful for describing co-movement, but
 serial dependence means they are not necessarily 672 independent observations.
 
-### Detector residual variability
+**Detector residual variability**
 
 `detector_residual_variability_summary.csv` contains one row per detector with
 its description and a pooled workday noise estimate. `residual_std` is
@@ -399,9 +380,7 @@ The full residual matrices and residual variability summary are analysis
 references. The current synthetic generator uses the mean adjusted correlation
 and slot-level volume standard deviations, as described below.
 
----
-
-## 5. Temporal Persistence
+### 5. Temporal persistence
 
 The analysis calculates lag-1 autocorrelation for each detector.
 
@@ -414,9 +393,7 @@ The script calculates:
 
 This provides a reference for synthetic generation because consecutive traffic observations should not necessarily behave as independent random draws.
 
----
-
-## 6. Extreme-Value Review
+### 6. Extreme-value review
 
 Each observation is standardized against the same detector/day-type slot
 expectation used by the residual analysis:
@@ -458,9 +435,7 @@ This avoids altering the private source data based only on a statistical thresho
 
 The resulting summary is intended to help reviewers understand whether individual detector streams contain unusually large deviations.
 
----
-
-## 7. Inferred Approach and Turning Structure
+### 7. Inferred approach and turning structure
 
 The script also examines the positional structure of the source `description` field.
 
@@ -484,9 +459,7 @@ Unsupported turn codes also raise an error rather than being guessed or dropped.
 
 It is not used as measured turning demand for Jaadah's target intersection.
 
----
-
-# Generated Outputs
+## Generated outputs
 
 Running the analysis writes derived outputs to:
 
@@ -515,16 +488,12 @@ The generated files are:
 
 All of these files are derived from the private traffic sample and remain outside version control.
 
-There are 14 output files. Existing filenames are retained; the flagged-row
-CSV is new. The compact JSON keeps its existing statistical keys and adds
-`methodology` version 2, smoothing/noise assumptions and daily-factor method.
-Regenerate the entire set together. The separate synthetic-source PR must
-validate this version and the new workday-noise and smoothed-shape columns.
-Generator loader changes are not part of this analysis PR.
+There are 14 output files. The compact JSON records `methodology` version 2,
+the smoothing and noise assumptions and the daily-factor method. Regenerate the
+entire set together: the synthetic source validates this version and the
+workday-noise and smoothed-shape columns.
 
----
-
-## Reproducing the Analysis
+### Reproducing the analysis
 
 The private workbook must first exist at:
 
@@ -532,12 +501,18 @@ The private workbook must first exist at:
 ../jaadah-private-data/raw/rcrc/site_1028/rcrc_sample.xlsx
 ```
 
-Raw and processed private data are kept apart, as for the site 1444 report (`raw/rcrc/site_1444/`). If the workbook is still at the top of `jaadah-private-data/` (its location before November 2026), the script stops and prints the command to move it.
+Raw and processed private data are kept apart, as for the site 1444 report in `raw/rcrc/site_1444/`. If the workbook is still at the top of `jaadah-private-data/`, its location before November 2026, the script stops and prints the command to move it.
 
 From the repository root, run:
 
-```bash
+```powershell
 python analysis/rcrc_sample/rcrc_sample_analysis.py
+```
+
+The tests use artificial fixtures only:
+
+```powershell
+python -m pytest tests/test_rcrc_sample_analysis.py tests/test_rcrc_statistics.py
 ```
 
 If source validation succeeds, the processed outputs are created under:
@@ -548,9 +523,7 @@ If source validation succeeds, the processed outputs are created under:
 
 If the workbook cannot be found or validation fails, the script stops and reports the problem rather than generating incomplete profiles.
 
----
-
-# Relationship to the Synthetic Traffic Source
+## Relationship to the synthetic traffic source
 
 The analysis and synthetic source have separate responsibilities.
 
@@ -575,10 +548,8 @@ The analysis provides reference characteristics such as:
 - temporal persistence,
 - and source-structure information.
 
-The following subset defines the consumer contract for the separate
-`feature/synthetic-traffic-source` PR, which generates **new synthetic observations**.
-This PR changes the analysis and its outputs; generator integration is reviewed
-and delivered in that companion PR.
+The [synthetic traffic source](synthetic_traffic_source.md) reads this subset
+and generates **new synthetic observations** from it:
 
 | File | Consumer use |
 |---|---|
@@ -591,34 +562,23 @@ and delivered in that companion PR.
 
 The generator does not currently read either full residual matrix or
 `detector_residual_variability_summary.csv`. Saving these outputs makes the
-detailed analysis available for review and future calibration; it does not
-introduce a full detector-pair covariance model. Slot-level `std_volume` now
-uses only workday observations. The companion PR must consume those SDs,
-validate methodology version 2 and select day type from the interval-start day,
-so a midnight-ending record belongs to the preceding day type. Template
-selection, scenario scales and seeded innovations are outside this analysis PR.
-There is no explicit random daily-level multiplier in the inspected generator, and no robust
-separate daily random-level distribution is estimated from five workdays.
-A producer's deterministic daily seed is for reproducibility, not such a factor.
+detailed analysis available for review; it does not introduce a full
+detector-pair covariance model. Slot-level `std_volume` uses only workday
+observations. The generator consumes those standard deviations, validates
+methodology version 2 and selects the day type from the interval-start day, so a
+midnight-ending record belongs to the preceding day type. Template selection,
+scenario scales and seeded innovations belong to the generator. There is no
+random daily-level multiplier in the generator, and no separate daily
+random-level distribution is estimated from five workdays; a producer's
+deterministic daily seed is for reproducibility, not such a factor.
 
-Analysis tests run independently of the generator checkout. The optional
-cross-branch integration test runs when `JAADAH_SYNTHETIC_REPO` points to the
-companion checkout; otherwise it reports a skip. It verifies the contract
-without adding generator source changes to this PR.
+`tests/test_rcrc_statistics.py` checks this contract against the generator in
+the repository; `JAADAH_SYNTHETIC_REPO` can point it at another checkout.
 
-It does not replay the private source records.
+The synthetic source does not replay the private source records, and does not
+expose the original workbook through its API.
 
-It also does not expose the original workbook through its API.
-
-The implementation of the synthetic source is documented separately in:
-
-```text
-docs/synthetic_traffic_source.md
-```
-
----
-
-## What the Synthetic Source Preserves
+### What the synthetic source preserves
 
 The derived profiles are used to help the synthetic source reproduce broad structural properties observed in the reference sample.
 
@@ -639,11 +599,9 @@ The goal is not to reproduce the original observations exactly.
 
 The goal is to produce traffic that behaves plausibly enough for development and integration of the Jaadah pipeline.
 
----
+## Assumptions and limitations
 
-# Assumptions and Limitations
-
-## The sample is not from the target intersection
+### The sample is not from the target intersection
 
 The most important limitation is that the RCRC sample does not represent Jaadah's case-study intersection.
 
@@ -662,9 +620,7 @@ autocorrelation values
 
 These values are used only as development references.
 
----
-
-## The sample has limited temporal coverage
+### The sample has limited temporal coverage
 
 The sample is only the one-week window documented above. The Friday profile
 comes from **3 May 2024 alone**. The Saturday profile has only **one observation
@@ -680,17 +636,13 @@ holiday and school-term effects cannot be estimated separately either. The
 school-break overlap further limits interpreting these profiles as typical
 traffic, and they are not representative measurements of Riyadh generally.
 
----
-
-## Detector semantics are partly inferred
+### Detector semantics are partly inferred
 
 The interpretation of directional and turning information from the `description` field is provisional.
 
 Until the source coding semantics are confirmed by RCRC, Jaadah must describe these classifications as **inferred**, not official.
 
----
-
-## Observed volume is not automatically equivalent to demand
+### Observed volume is not automatically equivalent to demand
 
 Detector traffic counts represent observed traffic volume.
 
@@ -698,17 +650,13 @@ Under congested conditions, observed throughput may differ from the number of ve
 
 For this reason, detector volume should not automatically be interpreted as unconstrained traffic demand.
 
----
-
-## Timestamp semantics remain an internal assumption
+### Timestamp semantics remain an internal assumption
 
 The interval-end interpretation used by Jaadah supports consistent processing of the sample and synthetic source.
 
 However, it remains an internal analysis assumption unless independently confirmed by RCRC.
 
----
-
-# Reproducibility and Privacy
+## Reproducibility and privacy
 
 This workflow is designed to achieve two goals at the same time:
 
@@ -731,22 +679,3 @@ artificial-fixture test results or a reviewed, redacted pass/fail summary.
 
 This allows the project to document and review the complete analytical method without publishing the underlying traffic sample.
 
----
-
-## Summary
-
-The RCRC sample analysis provides Jaadah with a structured and reproducible method for studying detector-level traffic behavior during development.
-
-Its role is to extract **reference characteristics**, not to estimate the traffic conditions of the target intersection.
-
-The resulting profiles inform the synthetic traffic source while maintaining a strict separation between:
-
-```text
-private source data
-derived private artifacts
-public project code
-synthetic generated observations
-target-intersection traffic data
-```
-
-This boundary is important throughout the project: conclusions derived from the sample must remain clearly distinguished from measurements of Jaadah's actual case-study intersection.
