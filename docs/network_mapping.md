@@ -5,9 +5,11 @@ configuration for the study area. It defines the intersection, approaches,
 movements, and their links to source detectors and SUMO.
 
 The file contains four approaches, 18 movement mappings, 16 canonical approach
-lanes, 16 ordered SUMO lane mappings, 16 synthetic detector mappings at
-site `"9"`, and movement attributes for the nine analysed movements. Queue-detection lane lists remain empty pending their separate
-implementation decision.
+lanes, 16 ordered SUMO lane mappings, 28 detector mappings, 16 synthetic at
+site `"9"` and 12 RCRC at site `"1444"`, and movement attributes for the nine
+analyzed movements. The queue-detection lane lists are empty, because queues
+are measured over the lane chains and measurement zones, as
+[KPI measurements](kpi_measurements.md) describes.
 
 ## Canonical models
 
@@ -109,9 +111,9 @@ site default or wildcard. A configuration may still have an empty
 ### Exact detector locations
 
 `DetectorMapping` optionally records `sumo_lane_id` and `sumo_position_m`.
-Supply both values together or leave both absent/null. The SUMO lane ID is
+Supply both values together or leave both absent or null. The SUMO lane ID is
 trimmed and must not be blank. The position is a finite, nonnegative number
-(not a boolean), measured in metres from the selected SUMO lane's start,
+and not a boolean, measured in meters from the selected SUMO lane's start,
 increasing along the direction of travel. There is no default lane or position.
 
 The canonical `lane_id` identifies a Jaadah lane; `sumo_lane_id` selects the
@@ -133,9 +135,9 @@ For the 16 populated synthetic detectors, the approved modeled placement is
 1 m upstream of each selected lane endpoint: `sumo_position_m = lane_length - 1`.
 Detectors 1-12 use modeled signal-entry endpoints. Detectors 13-16 use selected
 uncontrolled slip/bypass lane endpoints, which are not automatically physical
-stop lines. These are synthetic assumptions, not surveyed RCRC locations.
-This convention is specific to the synthetic baseline, not a universal
-restriction or default. These records contain explicit lane IDs and positions.
+stop lines. These are modeled assumptions, not surveyed locations, and the
+RCRC detectors copy them, as below. This convention is specific to this
+study area, not a universal restriction or default. These records contain explicit lane IDs and positions.
 Detectors 2 and 10 are shared left/through lanes with
 `requires_allocation`; the other 14 are `usable`. No allocation algorithm or
 split proportions are defined by these mappings.
@@ -164,11 +166,12 @@ maneuver. Through-detector counts may include these route families.
 
 This attribution does not redefine all canonical `Movement` records as local
 maneuvers. All 18 established movement IDs, complete routes, and signal
-crossings are preserved. M3 declares identities and associations; M7 handles
-observation-to-demand transformation, and M8 handles simulation demand/route
-generation. Option A does not settle allocation rules, route splits, or the
-M7-M8 interpretation of `SimulationDemand.movement_id`. That contract remains
-an explicit downstream decision outside the mapping component.
+crossings are preserved. The mapping declares identities and associations;
+how a shared lane's count is split is decided by the
+[traffic demand transformation](traffic_demand_transformation.md#shared-lane-allocation),
+and [SUMO demand generation](sumo_demand_generation.md#routes) simulates each
+through count on its movement's main route, without splitting it between route
+variants.
 
 ### Modeled width and storage provenance
 
@@ -212,26 +215,28 @@ Lanes count from the median in both.
 | `144420` | `P8-WB-L4-T-STB-RP8` | `LANE_E_4` | `MOV_E_W` | 12 |
 
 The RCRC descriptions confirm the shared lanes: `144412` and `144418` are
-`TL` (left and through), where the synthetic catalogue used `L`. `MOV_S_W` is
-labelled `L` by RCRC, consistent with its classification as a protected left.
+`TL`, left and through, where the synthetic catalog used `L`. `MOV_S_W` is
+labeled `L` by RCRC, consistent with its classification as a protected left.
 
 **Why the mapping is reliable.** Each RCRC description states its lane's turns
 (`L`, `TL`, `T`), and these match the lane arrangement already validated against
 OpenStreetMap and the site layout drawing on every approach. RCRC confirmed that
 it numbers the westbound lanes 1 to 4 from the side nearer the south approach,
 which on that road is the median side, so RCRC and Jaadah both count from the
-median. Where an approach has several lanes of the same type (the north and
-south left lanes, the east through lanes), swapping two detectors would not
+median. Where an approach has several lanes of the same type, such as the north and
+south left lanes and the east through lanes, swapping two detectors would not
 change any movement demand, because their counts are added together.
 
-The positions are the synthetic stop-bar placement (1 m before the lane end),
+The positions are the synthetic stop-bar placement, 1 m before the lane end,
 not surveyed positions; each record's `mapping_note` says so. Demand does not use
-them; only a future detector-level calibration would.
+them. Calibration places its SUMO induction loops at them, as
+[Calibration and validation](calibration.md) describes.
 
 The report has no detectors on lanes `LANE_W_4`, `LANE_N_4`, `LANE_S_3` and
 `LANE_S_4`, so `MOV_W_S_SLIP`, `MOV_N_W_SLIP` and `MOV_S_E_BYPASS` have no RCRC
-counts. Their demand is estimated (see
-[Traffic demand transformation](traffic_demand_transformation.md#movements-without-a-detector)).
+counts. Their demand is estimated, as
+[Traffic demand transformation](traffic_demand_transformation.md#movements-without-a-detector)
+describes.
 
 ### Bounded lane chains and detector compatibility
 
@@ -247,34 +252,23 @@ than combining incoming branches or assigning a shared feeder to multiple
 independent lane identities. The chain then follows the lane toward the signal
 entry or slip/bypass endpoint.
 
-Mappings include upstream lane segments beyond the short stop-line segment so
-that future queue analysis can reference the approach's upstream extent. This
-does not establish a queue-measurement boundary, detector placement, or available
-storage length; those require their own decisions. In particular, the east
+Mappings include upstream lane segments beyond the short stop-line segment, so
+that lane queues are measured over the approach's upstream extent, as
+[KPI measurements](kpi_measurements.md) section 5.1 describes. The chains do not
+set detector placement or storage length. In particular, the east
 approach's 2.27 m terminal segment alone would omit most of the approach where
 queues could form. The exact bounded chains below are modeled scope choices
 supported by network topology, not boundaries prescribed by the detector report.
 
-The detector column is a compatibility reference to the previously reviewed
-16 synthetic assignments at site `"9"`, supported by the Detector Mapping
-Report, Sprint 1 (17 October 2026). The locally stored
-`origin/feature/synthetic-traffic-source` branch at commit `8df8b3e` also
-contains the 16-detector catalogue in
-`traffic_source/synthetic/generator.py` (`TARGET_DETECTORS`). All 16 detector
-IDs, travel directions, and median-based lane numbers agree with this
-inventory. Detectors 2 and 10 use the source's `L` description for the shared
-lanes; detectors 3, 11, and 12 use `T` for straight traffic.
-
-That catalogue is not present in the current checkout and contains no SUMO
-lane IDs or candidate movement sets. All 16 terminal lanes and local movement
-sets match the previously reviewed report assignments, but a separate Hawra
-updated table specifying those fields was not found in the inspected checkout
-or locally stored branch tips. Its independent verification remains pending;
-the catalogue comparison alone does not establish those fields. No branches
-were fetched or switched. The populated detector records follow the approved
-table, with lanes, local movements, and positions verified against the current
-configuration and network. The catalogue establishes source identities
-and lane numbering, not surveyed or simulator-specific positions.
+The detector column refers to the 16 synthetic assignments at site `"9"`,
+reviewed in the Detector Mapping Report of Sprint 1, 17 October 2026. The
+synthetic source's catalog, `TARGET_DETECTORS` in
+`traffic_source/synthetic/generator.py`, agrees with this inventory on all 16
+detector IDs, travel directions and median-based lane numbers. Detectors 2 and
+10 use the source's `L` description for the shared lanes; detectors 3, 11 and
+12 use `T` for straight traffic. The catalog gives source identities and lane
+numbering only, not SUMO lanes, candidate movements or positions; those come
+from the approved table, checked against the configuration and the network.
 
 | Canonical lane | Local movement IDs | Ordered SUMO lane IDs | Detector reference |
 | --- | --- | --- | --- |
@@ -317,15 +311,12 @@ approach lanes. Boundaries deliberately avoid branching systems:
   `133973513_0/1`, before the subsequent outgoing-road segments.
 
 These are approved modeled boundaries, not independent verification of road
-markings or surveyed lane formation. Queue-measurement policy and broader
-lane completeness checks remain deferred. The required detector `site_id`
-contract is finalized, and the 16 synthetic detector records are populated.
-No model or validator redesign was needed for this population.
+markings or surveyed lane formation.
 
 ## Movement attributes
 
-`movement_attributes` holds one `MovementAttributes` record (from
-`jaadah/models/network.py`) for each movement in the KPI analysis. It is the
+`movement_attributes` holds one `MovementAttributes` record, from
+`jaadah/models/network.py`, for each movement in the KPI analysis. It is the
 single authoritative source of movement type and control for the KPI engine,
 which groups lanes and applies the HCM by these values.
 
@@ -363,8 +354,8 @@ present, structural validation checks that:
 
 - no movement has attributes twice;
 - each refers to a mapped movement that has an `approach_id`;
-- `control` agrees with the movement's `signal_controlled` flag
-  (`signalized` with `true`, `uncontrolled` with `false`);
+- `control` agrees with the movement's `signal_controlled` flag:
+  `signalized` with `true`, `uncontrolled` with `false`;
 - no approach lane serves both a signalized and an uncontrolled movement.
   Movements without attributes are left out of this check.
 
@@ -389,7 +380,7 @@ between them. How the zones are used is described in
 | `APP_S` | 500 | 65 |
 
 Both fields are optional, as in a draft, but are given together, and each is
-a finite positive number of metres. The network validator checks every movement
+a finite positive number of meters. The network validator checks every movement
 served by an approach's mapped lanes:
 
 - `zone_upstream_m` fits on the route up to the stop line, the end of the
@@ -420,19 +411,20 @@ checks the checksum, route edges, lane connections, TLS IDs, and supplied
 signal-link references. Network errors raise `ValueError`. Relative paths are
 resolved from the caller's working directory.
 
-M7 can use the one-argument loader and read detector `movement_ids` and
-`mapping_status`. End-to-end M7 integration is not covered by this repository's
-mapping tests.
+The demand transformation uses the one-argument loader and reads detector
+`movement_ids` and `mapping_status`; its own integration tests run it on this
+mapping file.
 
 `validate_network_mappings(config, network_path)` returns an empty list when
 its checks pass, or a list of errors. It checks the mappings that are present;
 it does not require every canonical lane to have a SUMO mapping.
 
 General runtime validation checks consistency of the supplied mappings and
-permits incomplete drafts. The existing integration tests enforce the approved
-synthetic baseline: exactly 16 canonical lanes, 16 lane mappings, 18 movement
-mappings, and 16 synthetic detectors, with the approved associations, allocation
-statuses, and modeled lane-end minus 1 m detector placement. Baseline
+permits incomplete drafts. The integration tests enforce the approved
+baseline: exactly 16 canonical lanes, 16 lane mappings, 18 movement mappings,
+16 synthetic detectors with the approved associations, allocation statuses and
+modeled lane-end minus 1 m placement, and the 12 RCRC detectors on their
+synthetic counterparts' lanes. Baseline
 completeness is enforced by these tests, not a mandatory runtime readiness check.
 
 Lane-based code can obtain a required mapping through
@@ -471,19 +463,20 @@ its recorded checksum.
 ### Version identifiers
 
 `schema_version` identifies the mapping configuration's structure and validation
-contract. The repository currently accepts only `"2.1"`. `mapping_version` is a
+contract. The repository accepts only `"2.1"`. `mapping_version` is a
 nonempty label identifying a specific revision of the study-area mapping data;
 the current value is `"2.6-webster-signal-plan"`. `2.5-rcrc-site-1444` added the
-RCRC site 1444 detectors (see [RCRC site 1444 detectors](#rcrc-site-1444-detectors));
-`2.6-webster-signal-plan` records the network checksum after the signal plan
-changed to the Webster plan ([SUMO network](sumo_network.md#signal-program)). The
+RCRC site 1444 detectors, as [RCRC site 1444 detectors](#rcrc-site-1444-detectors)
+describes; `2.6-webster-signal-plan` records the network checksum after the signal
+plan changed to the Webster plan, as [SUMO network](sumo_network.md#signal-program)
+describes. The
 version labels do not need to match.
 
 Schema 2.1 removes the unused `MovementMapping.sumo_lanes` field. All 18 values
 in the repository's schema 2.0 mapping were empty, so this changes no movement
 route, signal relationship, canonical lane, or SUMO lane chain. The
-`mapping_version` stays `"2.4-west-route-start"` because those mapping values
-are unchanged. Generated vehicle routes still use edge routes and
+`mapping_version` stayed `"2.4-west-route-start"` then, because those mapping
+values did not change. Generated vehicle routes still use edge routes and
 `departLane="best"`.
 
 To migrate a schema 2.0 JSON configuration, remove `sumo_lanes` from each
@@ -496,7 +489,7 @@ before reuse. No compatibility layer is provided.
 ### Maintaining versions
 
 These guidelines establish a new team convention, rather than describe
-historical requirements. No formal semantic-versioning policy currently exists.
+historical requirements. No formal semantic-versioning policy exists.
 
 - Update `mapping_version` when mapping data, associations, classifications, or
   populated collections change.
@@ -508,7 +501,7 @@ historical requirements. No formal semantic-versioning policy currently exists.
 
 For each change, review its effect on the schema contract and mapping data
 separately. Update the relevant version values in `network_mappings.json`,
-adjust affected code and tests (including assertions of specific version labels),
+adjust affected code and tests, including assertions of specific version labels,
 and update this documentation to reflect the accepted schema and current data
 revision. Run the relevant validation and tests together before accepting the
 change.
@@ -540,9 +533,8 @@ python -m pytest tests/test_mapping_validator.py
 | `tests/test_mapping_loader.py` | Loading, optional network checks, missing files, and invalid references. |
 | `tests/test_mapping_validator.py` | Lane connections and ordering, route loops, required-mapping lookup, checksum portability, and measurement zones fitting their routes. |
 | `tests/test_movement_smoke.py` | Runner preparation, mocked TraCI behavior, and direct CLI invocation. |
-| `tests/test_network_mapping_integration.py` | Exact approved lane, lane-mapping, movement, and synthetic detector inventories; associations, allocation statuses, and modeled placement; actual network validation and a fingerprint of all 18 movement records, including routes and signal crossings; the exact approved movement attributes for the nine lane-served movements; the approved measurement zones. |
+| `tests/test_network_mapping_integration.py` | Exact approved lane, lane-mapping, movement, and synthetic and RCRC detector inventories; associations, allocation statuses, and modeled placement; actual network validation and a fingerprint of all 18 movement records, including routes and signal crossings; the exact approved movement attributes for the nine lane-served movements; the approved measurement zones. |
 
 The Python suite includes static network checks and mocked runner tests.
-Live SUMO movement tests run separately; see
-[Simulation integration](simulation_integration.md#verification)
-for the command and output location.
+Live SUMO movement tests run separately, as
+[Simulation integration](simulation_integration.md#verification) describes.
