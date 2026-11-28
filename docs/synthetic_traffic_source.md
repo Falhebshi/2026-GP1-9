@@ -1,455 +1,132 @@
-# Synthetic Traffic Source
+# Synthetic traffic source
 
-> **Status:** Jaadah's main traffic source is the [RCRC traffic feed](rcrc_traffic_feed.md) for the study intersection. The synthetic source is for development and testing: the baseline and live runners use it only with `--source synthetic`. The historical analysis (`simulation/scripts/run_history.py`) still reads it until that script gains an RCRC option.
+Jaadah's main traffic source is the [RCRC traffic feed](rcrc_traffic_feed.md) for the study intersection. The synthetic source is for development and testing: the baseline runner, the live loop and the historical analysis use it only with `--source synthetic`.
 
-## Overview
-
-Jaadah includes a standalone synthetic traffic-data source that emulates the external traffic observations expected from a real traffic-data provider.
-
-The purpose of this component is to let the rest of the system be developed and tested without the study intersection's RCRC report. It produces realistic detector-level traffic volumes, stores them locally, and exposes them through an HTTP API.
-
-The synthetic source is intentionally implemented outside the SUMO simulation package:
+It is a standalone service that behaves like an external traffic-data provider. It generates realistic detector-level volumes, stores them, and serves them over HTTP, so the rest of Jaadah can be developed and tested without the RCRC report and through the real ingestion path. It lives outside the simulation package, in `traffic_source/synthetic/`, because it stands for a provider, not for the simulation; a real provider can replace it without changing the simulation layer.
 
 ```text
-traffic_source/
-└── synthetic/
-    ├── config.py
-    ├── generator.py
-    ├── producer.py
-    ├── server.py
-    └── storage.py
+synthetic source  --detector observations-->  traffic ingestion  -->  canonical models  -->  demand transformation  -->  SUMO  -->  KPIs and visualization
 ```
 
-This separation is deliberate. The synthetic source represents an **external traffic-data provider**, while SUMO represents the **traffic simulation environment**. Keeping them independent allows Jaadah to replace the synthetic source with a real provider later without redesigning the simulation layer.
+The source only produces and serves observations. It does not generate SUMO routes, map detectors to SUMO lanes or edges, create simulation demand, calculate KPIs or run SUMO.
 
----
+## How to run it
 
-## Role in the Jaadah Architecture
+From the repository root, with the project environment active and the requirements installed:
 
-The synthetic source sits at the beginning of the traffic-data pipeline.
-
-```text
-Synthetic Traffic Source
-        │
-        │ detector observations
-        ▼
-Traffic Ingestion
-        │
-        ▼
-Canonical Jaadah Traffic Models
-        │
-        ▼
-Demand Transformation
-        │
-        ▼
-SUMO Simulation
-        │
-        ▼
-Traffic State / Analytics / Visualization
+```powershell
+python -m uvicorn traffic_source.synthetic.server:app --port 8000
 ```
 
-The source is responsible only for producing and serving traffic observations.
+Add `--reload` to restart on code changes. The interactive API documentation is at `/docs` once the server runs.
 
-It does **not**:
+Starting the server starts the background producer, which needs the traffic-profile files in `../jaadah-private-data/processed/rcrc_sample/`, next to the repository, as [Traffic profiles](#traffic-profiles) describes. The repository does not contain them.
 
-- generate SUMO routes,
-- map detectors to SUMO lanes or edges,
-- create simulation demand,
-- calculate traffic KPIs,
-- or run the SUMO simulation.
+**Tests.** They use artificial in-memory profiles and temporary SQLite databases, so they need no private files:
 
-Those responsibilities belong to later layers of the system.
-
----
-
-## Why a Synthetic Source Is Needed
-
-The final Jaadah system is designed to ingest traffic observations from an external source. During development, however, continuous traffic data may not always be available.
-
-Using hard-coded values directly inside the simulator would tightly couple traffic generation to SUMO and would not exercise the real ingestion path.
-
-Instead, Jaadah uses a synthetic source that behaves like an independent traffic-data service:
-
-1. Traffic observations are generated independently of SUMO.
-2. Generated observations are persisted in a database.
-3. An HTTP API exposes only the observations currently available.
-4. Jaadah's ingestion layer consumes the API as it would consume an external source.
-
-This makes the development pipeline closer to the intended final architecture.
-
----
-
-## Package Responsibilities
-
-### `config.py`
-
-Defines the configuration used by the synthetic source.
-
-This includes:
-
-- source timezone,
-- generation seed,
-- traffic scenario,
-- observation interval,
-- paths to local traffic-profile artifacts,
-- generated database location,
-- and initial history duration.
-
-The default source interval is **15 minutes**, and timestamps use the `Asia/Riyadh` timezone.
-
-The default random seed allows generated data to remain reproducible across runs.
-
----
-
-### `generator.py`
-
-Contains the traffic-generation logic.
-
-The generator creates detector-level traffic observations using traffic patterns derived from the available reference data.
-
-It models several characteristics of traffic behavior, including:
-
-- variation across the time of day,
-- differences between day types,
-- differences between detector streams,
-- shared variation across detectors,
-- temporal persistence between consecutive observations,
-- and configurable traffic-volume scenarios.
-
-The generator exposes **16 synthetic detector streams** for the target site.
-
-Each generated observation is represented internally as a `SyntheticDetectorObservation` containing:
-
-```text
-site_id
-detector_id
-timestamp
-volume
-description
+```powershell
+python -m pytest -v tests/test_synthetic_traffic_generator.py tests/test_synthetic_traffic_storage.py tests/test_synthetic_traffic_producer.py tests/test_synthetic_traffic_server.py
 ```
 
-The generator does not contain SUMO lane IDs, edge IDs, or route IDs. Mapping a traffic detector to Jaadah movements and then to the SUMO network is handled separately by the demand/network mapping layer.
+They cover deterministic generation; detector generation and variation; database initialization, duplicate prevention and transactions; retrieval-window semantics; the seven-day initial history; recovery of missing intervals; reproducibility across producer restarts; midnight and interval boundaries; timezone normalization; API request validation; detector filtering; that GET requests generate nothing; and clean startup and shutdown of the background producer.
 
----
+## How it works
 
-## Synthetic Detector Model
+| Module | Responsibility |
+| --- | --- |
+| `config.py` | Timezone, seed, scenario, interval, profile and database paths, and initial history length |
+| `generator.py` | Generates detector observations from the traffic profiles |
+| `storage.py` | Stores observations in SQLite |
+| `producer.py` | Keeps the store up to date |
+| `server.py` | Serves the stored observations over HTTP |
 
-The synthetic source currently exposes one target site with 16 detector streams.
+**Defaults.** The interval is 15 minutes, timestamps are in `Asia/Riyadh`, the seed is 42 and the scenario is `normal`.
 
-The detectors represent directional traffic streams around the case-study intersection and are assigned stable synthetic detector IDs.
+### Generator
 
-The detector definitions are part of the synthetic source itself and do not depend on SUMO.
+The generator creates detector-level observations from traffic patterns derived from the reference data. It models variation over the time of day, differences between day types and between detector streams, variation shared across detectors, persistence between consecutive intervals, and configurable volume scenarios.
 
-This is important because the source should describe traffic observations independently of how those observations are later represented inside the simulator.
+It exposes **16 synthetic detector streams** at one site, `9`, with stable detector IDs. They represent directional streams around the study intersection and are defined in the source itself, without SUMO lane, edge or route IDs; mapping a detector to Jaadah movements and to the SUMO network belongs to the [network mapping](network_mapping.md). Each observation is a `SyntheticDetectorObservation` with `site_id`, `detector_id`, `timestamp`, `volume` and `description`.
 
----
+**Scenarios.** `low`, `normal` and `high` scale the volumes by 0.80, 1.00 and 1.20. They are development settings to exercise the pipeline at different demand levels, not measured Riyadh traffic classes or RCRC scenario definitions.
 
-## Traffic Profiles
+### Traffic profiles
 
-Synthetic generation uses processed traffic-profile artifacts produced by the traffic-data analysis component.
-
-These files are intentionally stored **outside the Git repository**.
-
-The expected local structure is:
+Generation uses profile files produced by the [RCRC sample analysis](rcrc_sample_analysis.md). They are kept **outside the Git repository**, in the private data folder next to it:
 
 ```text
-GitHub/
+<parent-of-repository>/
 ├── 2026-GP1-9/
-│   └── ...
-│
 └── jaadah-private-data/
     └── processed/
         └── rcrc_sample/
-            └── ...
 ```
 
-The synthetic source therefore expects the profile directory at:
+The analysis contract is methodology version 2, in `rcrc_profile_summary.json`. Regenerate all analysis files together before running this source. The loader rejects old versions, missing workday-noise columns, and sample standard deviations without at least two observations.
 
-```text
-../jaadah-private-data/processed/rcrc_sample/
-```
+The reference is one week from a different intersection: 18 reference detectors, 672 intervals each, five Sunday–Thursday workdays, one Friday and one Saturday. It does not measure Jaadah's study intersection. Boundary timestamps can span partial calendar dates under interval-end semantics.
 
-relative to the repository root.
+- **Workday noise.** Expected detector-slot means and stochastic `std_volume` come from workdays only. The standard deviation uses the ordinary sample denominator, `ddof=1`, with no additional `5/4` correction. Friday and Saturday reuse this workday noise model as an explicit development assumption.
+- **Weekend shapes.** Weekend expected profiles use the workday temporal reference multiplied by smoothed weekend-to-workday slot ratios. A centered five-slot circular mean of 75 minutes wraps within the daily template, and the resulting curve is rescaled to keep its observed weekend mean level. This keeps broad weekend differences without copying one day's spikes as an expected pattern; detailed weekend shapes remain uncertain. `observed_mean_volume` keeps the raw reference; the generator uses the revised expected level and normalized shape from `day_type_time_profile.csv`.
+- **Shared variation.** The shared-correlation JSON key is unchanged, but its value is computed from residuals around these expected profiles. The shared daily adjustment is the ratio of total observed to total expected traffic over the same observed slots, not the mean of individual ratios. Adjusted lag-1 persistence uses the same residuals. Full residual matrices and a pooled workday residual-noise summary remain analysis outputs; the generator uses one shared-correlation parameter, not a full matrix.
 
-The repository does not publish the original RCRC sample or its derived profile outputs.
+One-week estimates are development references, not universal parameters.
 
-This separation allows the source code and tests to remain public while keeping restricted traffic-data artifacts outside version control.
+### Reproducibility
 
-The revised analysis contract is methodology version 2 in
-`rcrc_profile_summary.json`. Regenerate all analysis files together before
-running this source. The loader rejects old versions, missing workday-noise
-columns, and sample SDs without at least two observations.
-
-The reference is one week from a different intersection: 18 reference
-detectors, 672 intervals each, five Sunday–Thursday workdays, one Friday and
-one Saturday. It does not measure Jaadah's target intersection. Boundary
-timestamps can span partial calendar dates under interval-end semantics.
-
-Expected detector-slot means and stochastic `std_volume` now come from
-workdays only. The SD uses the ordinary sample denominator (`ddof=1`), with
-no additional `5/4` correction. Friday and Saturday reuse this workday noise
-model as an explicit development assumption.
-
-Weekend expected profiles use the workday temporal reference multiplied by
-smoothed weekend/workday slot ratios. A centered five-slot circular mean
-(75 minutes) wraps within the daily template, and the resulting curve is
-rescaled to preserve its observed weekend mean level. This preserves broad
-weekend differences without copying one day's individual spikes as an expected
-pattern. Detailed weekend shapes remain uncertain. `observed_mean_volume`
-retains the raw reference; the generator uses the revised expected level and
-normalized shape from `day_type_time_profile.csv`.
-
-The existing shared-correlation JSON key is unchanged, but its value is
-recomputed from residuals around these revised expected profiles. Shared daily
-adjustment is the ratio of total observed to total expected traffic over the
-same observed slots, rather than the mean of individual ratios. Adjusted
-lag-1 persistence uses those same residuals. Full residual matrices and a
-pooled workday residual-noise summary remain analysis outputs; this generator
-continues using one shared-correlation parameter rather than a full matrix.
-Exact one-week estimates are development references, not universal parameters.
-
----
-
-## Reproducibility
-
-Synthetic traffic generation is designed to be deterministic.
-
-A fixed base seed is configured for the source. The producer derives a daily
-seed from the **interval-start traffic-day date**:
+Generation is deterministic. The producer derives a daily seed from the **interval-start traffic-day date**:
 
 ```text
 base seed + date of (record timestamp − configured interval)
 ```
 
-The generator resets before the first interval-ending record of that traffic
-day. With 15-minute intervals, Thursday's sequence runs from Thursday `00:15`
-through Friday `00:00`. Thursday `23:45` and Friday `00:00` share the same seed
-and continuous temporal state. The next reset is before Friday `00:15`.
-All replay boundaries use `config.interval_minutes`.
+The generator resets before the first interval-ending record of that traffic day. With 15-minute intervals, Thursday's sequence runs from Thursday `00:15` through Friday `00:00`: Thursday `23:45` and Friday `00:00` share the same seed and continuous temporal state, and the next reset is before Friday `00:15`. All replay boundaries use `config.interval_minutes`.
 
-This daily seed controls reproducibility. There is no separate random daily
-traffic-level multiplier and no robust daily-level distribution estimated
-from only five workdays. Updated profiles change generated values compared
-with older methodology; identical profiles, settings and seeds remain
-deterministic. Previously stored synthetic rows are not retroactively updated.
+The daily seed controls reproducibility. There is no separate random daily traffic-level multiplier, and no daily-level distribution estimated from only five workdays. Identical profiles, settings and seeds give identical values; updated profiles give different values, and stored rows are never rewritten.
 
-For a missing suffix, the producer reconstructs state from the traffic day's
-first interval-ending timestamp and returns only the requested missing rows.
-If only Friday `00:00` is missing, it replays Thursday `00:15` through Friday
-`00:00`, then returns only the midnight batch. Storage still uses the physical
-window `start < timestamp <= end`; no timestamp or API response fields change.
+For a missing suffix, the producer rebuilds the state from the traffic day's first interval-ending timestamp and returns only the requested missing rows: if only Friday `00:00` is missing, it replays Thursday `00:15` through Friday `00:00` and returns only the midnight batch.
 
-This reset correction changes generated values relative to the previous
-methodology-v2 producer, which reset at calendar midnight and consumed a
-different prefix. Previously stored history is not rewritten; use newly
-generated history when validating the revised sequence.
+So a detector and timestamp always receive the same value, whether the interval was generated at the first startup, in a later synchronization, or while recovering a gap after a restart.
 
-This means that a particular detector and timestamp should receive the same synthetic value regardless of whether that interval was generated:
+This reset rule changed generated values relative to the earlier methodology-v2 producer, which reset at calendar midnight. History stored before the change is not rewritten; use newly generated history when validating the revised sequence.
 
-- during the initial source startup,
-- during a later synchronization,
-- or while recovering a gap after the source was restarted.
+### Time and intervals
 
-This behavior is important because generation should not depend on when the application happened to start.
+Each observation covers 15 minutes, and its timestamp is the **end** of the interval: `08:15` stands for `08:00 <= t < 08:15`. The day type of the expected profile is taken from `timestamp − interval_minutes`, so a Friday `00:00` observation uses Thursday's workday profile.
 
----
+A request's `start` and `end` describe a physical traffic window, and storage returns `start < observation timestamp <= end`: `start = 08:00` and `end = 09:00` return `08:15`, `08:30`, `08:45` and `09:00`. Both boundaries must be on the interval grid.
 
-## Time and Interval Semantics
+Incoming timestamps are converted to Riyadh time, so `2026-10-14T05:00:00+00:00` and `2026-10-14T08:00:00+03:00` are the same request. For development convenience, a timestamp without a timezone is read as Riyadh local time.
 
-Traffic observations use **15-minute intervals**.
+### Storage
 
-An observation timestamp represents the **end of the traffic observation interval**.
+Observations are stored in SQLite, by default in `data/synthetic_traffic/synthetic_traffic.db`, with `site_id`, `detector_id`, `timestamp`, `volume` and `description`. `site_id + detector_id + timestamp` is the unique key, so an observation is never stored twice.
 
-Expected-profile day type is selected from `timestamp − interval_minutes`.
-For example, a Friday `00:00` observation uses Thursday's workday profile.
-The calendar-day helper remains a calendar classifier; the caller supplies
-the interval-start date.
+The database also stores the seed, scenario, interval and timezone it was generated with. When an existing database is opened, the source checks that they match the active configuration, so observations generated under different settings are never mixed.
 
-For example:
-
-```text
-Timestamp: 08:15
-```
-
-represents traffic observed during:
-
-```text
-08:00 <= traffic period < 08:15
-```
-
-For API queries, the requested `start` and `end` values describe a physical traffic window.
-
-The storage query therefore follows:
-
-```text
-start < observation_timestamp <= end
-```
-
-For example:
-
-```text
-start = 08:00
-end   = 09:00
-```
-
-returns observations timestamped:
-
-```text
-08:15
-08:30
-08:45
-09:00
-```
-
-Both request boundaries must align with the configured interval.
-
----
-
-## `storage.py`
-
-The storage layer persists generated observations using SQLite.
-
-The default generated database location is:
-
-```text
-data/synthetic_traffic/synthetic_traffic.db
-```
-
-The main observation table stores:
-
-```text
-site_id
-detector_id
-timestamp
-volume
-description
-```
-
-The combination of:
-
-```text
-site_id + detector_id + timestamp
-```
-
-acts as the observation's unique database key.
-
-This prevents the same detector observation from being inserted more than once.
-
-The database also stores source metadata such as the configured seed, scenario, interval, and timezone.
-
-When an existing database is opened, the source checks that its stored configuration matches the active source configuration. This prevents observations generated under different configurations from being silently mixed together.
-
----
-
-## Generated Database and Version Control
-
-The SQLite database is a **generated runtime artifact**.
-
-It is not committed to Git.
-
-The repository `.gitignore` contains:
+The database is a generated file and is ignored by Git:
 
 ```gitignore
-# Generated synthetic traffic database
 /data/synthetic_traffic/*.db
 /data/synthetic_traffic/*.db-*
 ```
 
-The database can be recreated by the producer when the synthetic source starts.
+The producer recreates it when the source starts.
 
-Keeping it outside version control prevents binary database changes from appearing in commits and avoids treating generated data as source code.
+### Producer
 
----
+The producer connects the generator and storage, in a background thread of the API server. At startup it checks the newest stored timestamp:
 
-## `producer.py`
+- **Empty database:** it generates **7 days** of history, ending at the latest completed 15-minute interval.
+- **Existing database:** it generates only the missing intervals after the newest stored one, never regenerating stored observations.
 
-The producer is responsible for keeping the stored synthetic source up to date.
+It then waits for each 15-minute boundary and stores the newly completed interval.
 
-It connects the generator and storage layers.
+### API
 
-When the source starts, the producer checks the newest timestamp already stored in the database.
+The API only **retrieves**: a GET request never generates observations. Generation happens in the producer, so clients receive only what the source has already stored, as from a real provider.
 
-### Initial startup
-
-If the database is empty, the producer generates an initial history of:
-
-```text
-7 days
-```
-
-ending at the latest completed 15-minute interval.
-
-### Existing database
-
-If observations already exist, the producer starts from the latest stored timestamp and generates only the missing intervals.
-
-It does not regenerate observations that have already been stored.
-
-### Continuous operation
-
-After synchronization, the producer waits until the next 15-minute boundary.
-
-At each boundary it generates any newly completed observation interval and stores the resulting detector observations.
-
-Conceptually:
-
-```text
-08:00 ───── 08:15 ───── 08:30 ───── 08:45
-               │            │            │
-               ▼            ▼            ▼
-            generate     generate     generate
-             08:15        08:30        08:45
-```
-
-The producer uses a background thread when running with the API server.
-
----
-
-## `server.py`
-
-The server exposes the synthetic traffic source using FastAPI.
-
-The API is intentionally a **retrieval interface**.
-
-An HTTP GET request does not generate new traffic observations.
-
-Generation happens independently through the background producer.
-
-This preserves the behavior expected from a real external traffic-data provider:
-
-```text
-producer
-    │
-    ▼
-SQLite database
-    │
-    ▼
-HTTP API
-    │
-    ▼
-Jaadah ingestion
-```
-
-rather than:
-
-```text
-HTTP request
-    │
-    ▼
-generate traffic on demand
-```
-
-This distinction is important because clients should only receive traffic observations that the source currently has available.
-
----
-
-## API Endpoints
-
-### `GET /health`
-
-Returns the current source status and the latest available observation timestamp.
-
-Example response:
+**`GET /health`** returns the status and the latest stored timestamp, which is `null` while the store is empty:
 
 ```json
 {
@@ -459,15 +136,7 @@ Example response:
 }
 ```
 
-If the source contains no observations yet, `latest_available_timestamp` is `null`.
-
----
-
-### `GET /detectors`
-
-Returns the detector catalogue exposed by the synthetic source.
-
-Example:
+**`GET /detectors`** returns the detector catalog, read from the static detector definitions without building the generator:
 
 ```json
 {
@@ -477,38 +146,7 @@ Example:
 }
 ```
 
-Detector discovery reads the static synthetic detector definitions and does not require the traffic generator to be constructed.
-
----
-
-### `GET /observations`
-
-Returns stored detector observations for a requested physical traffic window.
-
-Required parameters:
-
-```text
-start
-end
-```
-
-Optional parameter:
-
-```text
-detector_id
-```
-
-Multiple `detector_id` values may be supplied to filter the response.
-
-Example request:
-
-```text
-/observations
-    ?start=2026-10-14T08:00:00+03:00
-    &end=2026-10-14T08:30:00+03:00
-```
-
-Example response structure:
+**`GET /observations?start=...&end=...`** returns the stored observations of a window. One or more `detector_id` parameters filter the response:
 
 ```json
 {
@@ -532,172 +170,32 @@ Example response structure:
 }
 ```
 
-The API deliberately exposes an external-source-shaped representation instead of the internal Jaadah canonical traffic model.
+The response is shaped like an external source, not like Jaadah's canonical model; [traffic ingestion](traffic_ingestion.md) converts it.
 
-Conversion into canonical Jaadah models is handled by the ingestion layer.
+### Private data
 
----
+The raw RCRC sample, the profiles derived from it, and generated synthetic databases are kept outside Git. The generator reads the derived profiles locally, so the source code and its tests can stay in the repository without publishing restricted data.
 
-## Timestamp Handling
-
-Incoming API timestamps are normalized to the configured source timezone.
-
-The source currently uses:
+## Files
 
 ```text
-Asia/Riyadh
+traffic_source/
+└── synthetic/
+    ├── config.py
+    ├── generator.py
+    ├── producer.py
+    ├── server.py
+    └── storage.py
+
+tests/
+├── test_synthetic_traffic_generator.py
+├── test_synthetic_traffic_storage.py
+├── test_synthetic_traffic_producer.py
+└── test_synthetic_traffic_server.py
 ```
 
-Timezone-aware timestamps are converted to Riyadh time.
+## Limitations and open points
 
-For development convenience, timestamps supplied without timezone information are interpreted as Riyadh local time.
-
-For example:
-
-```text
-2026-10-14T05:00:00+00:00
-```
-
-and:
-
-```text
-2026-10-14T08:00:00+03:00
-```
-
-represent the same request time after normalization.
-
----
-
-## Traffic Scenarios
-
-The synthetic generator supports configurable traffic scenarios such as lower, normal, and higher traffic conditions.
-
-These scenario multipliers are **controlled synthetic-development settings**.
-
-They should not be interpreted as measured Riyadh traffic classifications or official RCRC scenario definitions.
-
-Their purpose is to make it possible to exercise the Jaadah pipeline under different demand levels during development and testing.
-
----
-
-## Running the Synthetic Source
-
-From the repository root, activate the project environment and install dependencies:
-
-```bash
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-```
-
-The synthetic API uses FastAPI and Uvicorn.
-
-Start the source with:
-
-```bash
-uvicorn traffic_source.synthetic.server:app
-```
-
-For automatic reload during development:
-
-```bash
-uvicorn traffic_source.synthetic.server:app --reload
-```
-
-The FastAPI application also provides interactive API documentation at:
-
-```text
-/docs
-```
-
-once the server is running.
-
-### Important
-
-Normal source startup launches the background producer.
-
-Therefore, local traffic-profile artifacts must be available under:
-
-```text
-../jaadah-private-data/processed/rcrc_sample/
-```
-
-for real synthetic generation to start successfully.
-
-The repository intentionally does not contain those private-derived artifacts.
-
----
-
-## Testing
-
-The synthetic source has separate test suites for each major responsibility:
-
-```text
-tests/test_synthetic_traffic_generator.py
-tests/test_synthetic_traffic_storage.py
-tests/test_synthetic_traffic_producer.py
-tests/test_synthetic_traffic_server.py
-```
-
-The tests use artificial in-memory traffic profiles and temporary SQLite databases where appropriate.
-
-They therefore do not require the private RCRC-derived traffic profiles.
-
-The full synthetic-source test suite can be run with:
-
-```bash
-python -m pytest -v \
-  tests/test_synthetic_traffic_generator.py \
-  tests/test_synthetic_traffic_storage.py \
-  tests/test_synthetic_traffic_producer.py \
-  tests/test_synthetic_traffic_server.py
-```
-
-The tests cover, among other behavior:
-
-- deterministic traffic generation,
-- detector generation and variation,
-- database initialization,
-- duplicate prevention and transaction behavior,
-- retrieval-window semantics,
-- seven-day initial history generation,
-- recovery of missing intervals,
-- reproducibility across producer restarts,
-- midnight and interval-boundary behavior,
-- source timezone normalization,
-- API request validation,
-- detector filtering,
-- confirmation that API GET requests do not generate observations,
-- and clean startup/shutdown of the background producer.
-
----
-
-## Privacy and Repository Boundaries
-
-The synthetic-source implementation is designed so that source code and public tests can remain in the repository without publishing restricted traffic-data artifacts.
-
-The following are kept outside Git:
-
-```text
-Raw RCRC sample data
-Derived RCRC traffic profiles
-Generated synthetic SQLite databases
-```
-
-The synthetic generator consumes derived traffic characteristics locally but does not require those private files to be committed to the project repository.
-
-This separation also means that replacing the current synthetic provider with a future authorized real-data provider can be done at the source/ingestion boundary rather than inside the SUMO simulation logic.
-
----
-
-## Design Summary
-
-The synthetic traffic source follows four main principles:
-
-```text
-Generation is independent of SUMO.
-Generated observations are persisted before being served.
-HTTP retrieval never generates traffic on demand.
-Synthetic generation remains reproducible across runs and restarts.
-```
-
-Together, these choices provide Jaadah with a realistic stand-in for an external traffic-data provider while preserving clean boundaries between data acquisition, ingestion, demand generation, simulation, analytics, and presentation.
+- **Not the study intersection.** The profiles come from one week at another intersection, site 1028; the volumes are realistic in shape, not measured at site 1444.
+- **Weekend noise and shapes are assumptions.** Fridays and Saturdays reuse the workday noise, and their shapes come from one day each.
+- **Timestamps without a timezone are accepted** and read as Riyadh time, which is more permissive than the canonical models.
