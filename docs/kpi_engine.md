@@ -339,7 +339,7 @@ An error is raised, naming the lane or approach, when:
 - two lanes of an approach have the same `lane_index`;
 - two lane groups of an approach would get the same ID, as in an unusual layout such as through, left, through.
 
-## 9. Saturation flow, capacity and volume-to-Capacity ratio
+## 9. Saturation flow, capacity and volume-to-capacity ratio
 
 Implemented in `backend/analytics/kpi/capacity.py`.
 
