@@ -186,9 +186,9 @@ No detector measures how a through count divides between these routes, so the co
 
 This keeps three properties:
 
-- no turning split is invented (Data Design, section 6.4);
+- no turning split is invented;
 - the number of vehicles at every stop line equals the detector count;
-- the demand simulated in SUMO equals the demand `v` used by the KPI engine's capacity and volume-to-capacity calculation (KPI Engine, section 9.7).
+- the demand simulated in SUMO equals the demand `v` used by the KPI engine's capacity and volume-to-capacity calculation, as [KPI engine, section 9.7](kpi_engine.md#97-demand) describes.
 
 The six routes that pass no detector receive no demand: `MOV_W_W_UTURN`, `MOV_S_S_UTURN`, `MOV_N_N_UTURN`, `MOV_N_S_TUNNEL`, `MOV_S_N_TUNNEL` and `MOV_TUNNEL_ONRAMP`.
 

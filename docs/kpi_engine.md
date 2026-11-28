@@ -4,7 +4,7 @@
 
 The KPI engine calculates Jaadah's traffic performance indicators for the case-study intersection of Prince Turki Al-Awwal Road and Imam Saud Road: control delay, level of service, volume-to-capacity ratio, capacity, saturation flow, queue length, queue duration, queue storage ratio and throughput.
 
-It works on the canonical models described in `data_models.md`: its inputs are standardized simulation outputs and network models, and its outputs are `KpiResult` and `KpiComparison` records.
+It works on the canonical models described in [Data models](data_models.md): its inputs are standardized simulation outputs and network models, and its outputs are `KpiResult` and `KpiComparison` records.
 
 Three rules shape the engine:
 
@@ -90,7 +90,7 @@ The zones replace an earlier fixed 250 m; why each distance was chosen is in [KP
 
 Delay is measured per vehicle over the whole zone. Per-lane queues are measured over each lane's own section, its lane chain, and the full queue of an approach over the whole upstream zone (section 13.1).
 
-Lane numbers in Jaadah count from the median (`ApproachLane.lane_index` 1 is the lane next to the median). Field references that count from the kerb are converted before use.
+Lane numbers in Jaadah count from the median (`ApproachLane.lane_index` 1 is the lane next to the median). Field references that count from the curb are converted before use.
 
 ## 2. Reporting rules
 

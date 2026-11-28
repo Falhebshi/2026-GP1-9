@@ -24,7 +24,7 @@ New to the project? Read [SUMO network](sumo_network.md), [Simulation integratio
 | | [Network congestion map](network_congestion.md) | The main roads' congestion on Network Traffic Overview |
 | Website | [Accounts and Login](accounts.md) | Accounts server, roles, sessions, and password rules |
 | | [Night mode](night_mode.md) | The dashboard's light and night themes |
-| | [3D scene guide](../simulation/scene_3d/README.md) | Building the files for the 3D intersection view |
-| Earlier work | [Synthetic traffic source](synthetic_traffic_source.md) | The synthetic detector source used before the RCRC report arrived |
-| | [RCRC sample analysis](rcrc_sample_analysis.md) | Analysis of the earlier RCRC sample (site 1028) |
+| | [3D intersection view](scene_3d.md) | The 3D view on Current Traffic and the files it is built from |
+| Earlier work | [Synthetic traffic source](synthetic_traffic_source.md) | The synthetic detector source, used before the RCRC report arrived and still used for the committed sample run |
+| | [RCRC sample analysis](rcrc_sample_analysis.md) | Analysis of the earlier RCRC sample from site 1028 |
 

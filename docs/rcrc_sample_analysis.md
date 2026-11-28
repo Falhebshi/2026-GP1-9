@@ -560,7 +560,7 @@ and generates **new synthetic observations** from it:
 | `day_type_time_profile.csv` | Workday and smoothed weekend expected levels and normalized shapes |
 | `temporal_autocorrelation_summary.csv` | Per-detector adjusted lag-1 persistence |
 
-The generator does not currently read either full residual matrix or
+The generator does not read either full residual matrix or
 `detector_residual_variability_summary.csv`. Saving these outputs makes the
 detailed analysis available for review; it does not introduce a full
 detector-pair covariance model. Slot-level `std_volume` uses only workday

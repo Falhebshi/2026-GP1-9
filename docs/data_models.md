@@ -223,7 +223,7 @@ One lane of an approach and the movements it serves.
 Fields: `lane_id`, `approach_id`, `lane_index`, `served_movement_ids`, `lane_width_m`, optional `storage_length_m`.
 
 - `lane_id` (e.g. `LANE_E_2`) is the lane's stable identity. It keeps its meaning if the layout changes; the mapping layer links it to SUMO lane IDs.
-- `lane_index` counts from the median: 1 is the lane closest to the median. SUMO counts from the kerb, starting at 0; the mapping layer converts between them.
+- `lane_index` counts from the median: 1 is the lane closest to the median. SUMO counts from the curb, starting at 0; the mapping layer converts between them.
 - A lane shared by several movements lists all of them in `served_movement_ids`, e.g. `["MOV_E_L", "MOV_E_T"]`.
 - `storage_length_m` is optional: when it is unknown, the queue storage ratio is reported as unavailable.
 

@@ -261,7 +261,7 @@ queues could form. The exact bounded chains below are modeled scope choices
 supported by network topology, not boundaries prescribed by the detector report.
 
 The detector column refers to the 16 synthetic assignments at site `"9"`,
-reviewed in the Detector Mapping Report of Sprint 1, 17 October 2026. The
+reviewed by the team on 17 October 2026. The
 synthetic source's catalog, `TARGET_DETECTORS` in
 `traffic_source/synthetic/generator.py`, agrees with this inventory on all 16
 detector IDs, travel directions and median-based lane numbers. Detectors 2 and

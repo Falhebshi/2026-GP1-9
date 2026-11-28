@@ -95,7 +95,7 @@ Every engineer account, with its name, email and status, ordered by name A to Z 
 | Status | Shown as |
 |---|---|
 | `active` | green "Active" badge |
-| `inactive` | grey "Inactive" badge |
+| `inactive` | gray "Inactive" badge |
 
 With no engineer accounts the page says "No engineer accounts yet" and invites the administrator to create one.
 
