@@ -41,7 +41,7 @@ const RECURRING_RULE =
 // The three tabs of the page, as in the sitemap
 const TABS = [
   { value: 'summary', label: 'Summary', hint: 'KPIs and trends' },
-  { value: 'patterns', label: 'Patterns', hint: 'When congestion happens' },
+  { value: 'patterns', label: 'Patterns', hint: 'When delay is highest' },
   { value: 'breakdown', label: 'Breakdown', hint: 'By approach and movement' },
 ]
 
@@ -288,7 +288,7 @@ function KpiRow({ summary, dayType, approachId }) {
         />
         <KpiTile
           layout="stacked"
-          label="Peak congestion window"
+          label="Peak delay window"
           value={peak.status === 'ok' ? timeOf(peak.interval_start) : null}
           unit={peak.status === 'ok' ? `–${timeOf(peak.interval_end)}` : undefined}
           status={peak.status === 'ok' ? undefined : peak.status}

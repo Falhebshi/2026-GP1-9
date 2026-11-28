@@ -115,6 +115,9 @@ export async function getOpeningTime() {
   if (!index || !index.days.length || index.days.includes(now.day)) return null
   const latest = index.latest_interval_end && riyadhSlot(Date.parse(index.latest_interval_end))
   if (latest && latest.slot >= now.slot - 1) return null
+  // The clock's time of day is later than the newest stored data on its newest day (the server
+  // is still adding intervals): open on that newest data, not on a time that has none yet
+  if (latest && latest.day === index.days.at(-1) && latest.slot < now.slot) return null
   return slotTime(index.days.at(-1), now.slot)
 }
 

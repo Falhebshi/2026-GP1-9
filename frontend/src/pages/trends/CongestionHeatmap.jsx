@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Card from '../../components/Card'
 import InfoTip from '../../components/InfoTip'
 import EmptyState from '../../components/EmptyState'
-import { GRADES } from '../../components/LosBadge'
+import { GRADES, LOS_NAMES } from '../../components/LosBadge'
 import { displayUnit, formatKpiValue, hasValue } from '../../utils/kpi'
 import './CongestionHeatmap.css'
 
@@ -24,7 +24,7 @@ function CongestionHeatmap({ cells }) {
   // The title, with what the colors show behind an info button next to it
   const title = (
     <span className="heat-title">
-      Congestion by hour and day
+      Delay by hour and day
       <InfoTip label="What the colors show">Average control delay as LOS, per hour.</InfoTip>
     </span>
   )
@@ -107,11 +107,12 @@ function Row({ day, dayName, byKey, hovered, onHover }) {
   )
 }
 
-// "Mon 17:00–18:00 · LOS E · 62 s/veh"
+// "Mon 17:00–18:00 · LOS E, High delay · 62 s/veh"
 function describe(cell) {
   const when = `${DAYS[cell.day]} ${hourRange(cell.hour)}`
   if (!hasValue(cell.result)) return `${when} · ${cell.result.reason ?? 'No data'}`
-  const parts = [when, `LOS ${cell.result.los_grade}`]
+  const grade = cell.result.los_grade
+  const parts = [when, LOS_NAMES[grade] ? `LOS ${grade}, ${LOS_NAMES[grade]}` : `LOS ${grade}`]
   if (cell.delay && hasValue(cell.delay)) {
     parts.push(`${formatKpiValue(cell.delay)} ${displayUnit(cell.delay.unit)}`)
   }

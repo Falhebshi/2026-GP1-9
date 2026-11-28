@@ -596,6 +596,7 @@ function CurrentTraffic() {
     ) : (
       <HistoricalTimeline
         title="Traffic Timeline"
+        measure="delay"
         bars={timeline}
         value={interval?.start ?? null}
         onChange={selectBar}

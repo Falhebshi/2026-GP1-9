@@ -22,4 +22,16 @@ function LosBadge({ grade, label, className = '' }) {
 
 export const GRADES = ['A', 'B', 'C', 'D', 'E', 'F']
 
+// What each grade means. A signalized intersection's grade comes from its control delay alone
+// (HCM), so the names describe the delay. In pairs they give the three levels of the Current
+// Traffic timeline: A-B low, C-D moderate, E-F high delay
+export const LOS_NAMES = {
+  A: 'Very low delay',
+  B: 'Low delay',
+  C: 'Moderate delay',
+  D: 'Considerable delay',
+  E: 'High delay',
+  F: 'Excessive delay',
+}
+
 export default LosBadge
