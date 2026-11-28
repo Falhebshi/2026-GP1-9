@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AlertList from '../components/AlertList'
 import Badge from '../components/Badge'
 import Card from '../components/Card'
@@ -48,9 +48,13 @@ const TABS = [
 function TrafficTrends() {
   const [tab, setTab] = useState('summary')
   // The filters. Changing any of them loads the data again.
-  // The page opens on the last 7 days, the most recent week. A 7-day view has no data when
-  // too few of its days are stored; 30 days then still has (docs/kpi_engine.md, 17.6 and 17.8)
+  // The page opens on the last 7 days, the most recent week. A 7-day view has results only when
+  // all 7 weekdays are stored (docs/kpi_engine.md, 17.6), so when the latest week has a gap the
+  // page opens on 30 days instead, which still has results with a day missing (17.8)
   const [periodDays, setPeriodDays] = useState(7)
+  // true until the first load: only the opening view falls back from 7 to 30 days; a 7-day view
+  // the engineer chooses later shows that it has no data
+  const openingRef = useRef(true)
   const [dayType, setDayType] = useState('all')
   const [approachId, setApproachId] = useState('all')
 
@@ -65,11 +69,18 @@ function TrafficTrends() {
     getTrends({ periodDays, dayType, approachId })
       .then((result) => {
         if (cancelled) return
+        openingRef.current = false
         setData(result)
         setError(null)
       })
       .catch((err) => {
         if (cancelled) return
+        if (openingRef.current && periodDays === 7 && err instanceof EmptyPeriodError) {
+          openingRef.current = false
+          setPeriodDays(30) // loads again, on 30 days
+          return
+        }
+        openingRef.current = false
         setError(err)
       })
       .finally(() => {
@@ -114,7 +125,10 @@ function TrafficTrends() {
             label="Time period"
             options={PERIOD_OPTIONS}
             value={String(periodDays)}
-            onChange={(value) => setPeriodDays(Number(value))}
+            onChange={(value) => {
+              openingRef.current = false
+              setPeriodDays(Number(value))
+            }}
           />
           {/* The days the data on screen covers: none while an error is shown instead */}
           {data && !error && (

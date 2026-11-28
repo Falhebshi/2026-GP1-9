@@ -105,20 +105,19 @@ export async function getNetworkSource() {
   return index?.source ?? null
 }
 
-// Where the page opens: null (the latest data) when the data is live, that is it reaches today or,
-// for a source that runs whole weeks behind (the RCRC replay), its latest 15 minutes reach the
-// current time of day; otherwise the current time of day on the newest day with data. Also null
-// when the server is not running.
+// Where the page opens: the current time of day on the newest day with data, when that day
+// already has the 15 minutes containing it (a fully stored past day); otherwise null, the latest
+// data, which is the case for live data such as the RCRC replay. Also null when today has data
+// or the server is not running.
 export async function getOpeningTime() {
   const index = await loadInfo()
   const now = riyadhSlot(Date.now())
   if (!index || !index.days.length || index.days.includes(now.day)) return null
-  const latest = index.latest_interval_end && riyadhSlot(Date.parse(index.latest_interval_end))
-  if (latest && latest.slot >= now.slot - 1) return null
-  // The clock's time of day is later than the newest stored data on its newest day (the server
-  // is still adding intervals): open on that newest data, not on a time that has none yet
-  if (latest && latest.day === index.days.at(-1) && latest.slot < now.slot) return null
-  return slotTime(index.days.at(-1), now.slot)
+  const newest = index.days.at(-1)
+  const end = index.latest_interval_end && riyadhSlot(Date.parse(index.latest_interval_end))
+  // how many 15-minute slots of the newest day are stored; an end at midnight closes the day
+  const stored = !end ? 0 : end.day === newest ? end.slot : end.day > newest ? 96 : 0
+  return stored > now.slot ? slotTime(newest, now.slot) : null
 }
 
 export async function getSegments(time = null) {

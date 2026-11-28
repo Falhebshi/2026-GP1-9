@@ -629,6 +629,19 @@ function CurrentTraffic() {
           baseline simulation. The alerts are samples.
         </Notice>
       )}
+      {/* How old the data is must be seen at once, so these two stay banners (InfoTip.jsx);
+          the other live states are explained in the info button next to the badge */}
+      {live && liveInfo.state === 'stopped' && (
+        <Notice variant="warning">
+          Live updates have stopped. Showing results up to {formatTime(liveInfo.dataUntil)}.
+        </Notice>
+      )}
+      {live && liveInfo.state !== 'stopped' && liveInfo.stale && (
+        <Notice variant="warning">
+          Live updates are not arriving (last {formatTime(liveInfo.updatedAt)}). Showing results up
+          to {formatTime(liveInfo.dataUntil)} (data time).
+        </Notice>
+      )}
       {!fullScreen && timeBar}
 
       <div className="current-traffic-layout">
@@ -803,11 +816,13 @@ const LIVE_NOTE =
   'takes for the detector data to arrive and be simulated. The time shown is the time of the traffic.'
 
 // Why the live run is not updating, shown in the info button next to its badge, or null while
-// it is updating
+// it is updating. Stopped and not arriving also have a banner above the page
 function liveProblem(liveInfo) {
   const until = formatTime(liveInfo.dataUntil)
   if (liveInfo.state === 'paused') return liveInfo.message
-  if (liveInfo.state === 'waiting') return `${liveInfo.message} Showing results up to ${until}.`
+  if (liveInfo.state === 'waiting') {
+    return `${liveInfo.message} Showing results up to ${until} (data time).`
+  }
   if (liveInfo.state === 'starting') {
     return `${liveInfo.message} Showing the previous run up to ${until}.`
   }
@@ -817,7 +832,7 @@ function liveProblem(liveInfo) {
   if (liveInfo.stale) {
     return (
       `Live updates are not arriving (last ${formatTime(liveInfo.updatedAt)}). ` +
-      `Showing results up to ${until}.`
+      `Showing results up to ${until} (data time).`
     )
   }
   return null
