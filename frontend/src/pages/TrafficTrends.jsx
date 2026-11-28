@@ -48,9 +48,9 @@ const TABS = [
 function TrafficTrends() {
   const [tab, setTab] = useState('summary')
   // The filters. Changing any of them loads the data again.
-  // The page opens on 30 days: a 30-day view still has data when a day is
-  // missing, a 7-day view does not (docs/kpi_engine.md, sections 17.6 and 17.8)
-  const [periodDays, setPeriodDays] = useState(30)
+  // The page opens on the last 7 days, the most recent week. A 7-day view has no data when
+  // too few of its days are stored; 30 days then still has (docs/kpi_engine.md, 17.6 and 17.8)
+  const [periodDays, setPeriodDays] = useState(7)
   const [dayType, setDayType] = useState('all')
   const [approachId, setApproachId] = useState('all')
 
@@ -243,7 +243,7 @@ function KpiRow({ summary, dayType, approachId }) {
   const results = [delay, queue.current, summary.throughput.current, vc]
 
   return (
-    <KpiGroup results={results}>
+    <KpiGroup results={results} heading="Over the whole period">
       <div className="kpi-row trends-kpi-row">
         <KpiTile
           layout="stacked"

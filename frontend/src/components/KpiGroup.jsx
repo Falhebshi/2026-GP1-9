@@ -11,18 +11,27 @@ import './KpiGroup.css'
 //               ("All simulated except v/c ratio (HCM)")
 //   showNotes   false when the page shows the sentences itself (utils/kpiNotes.js), e.g. in
 //               its card header
+//   heading     a short line above the tiles with the info button next to it, e.g. "Over the
+//               whole period". Without it the button sits in the top right corner of the last tile
 //   children    the tiles
-function KpiGroup({ compared, results = [], showNotes = true, children }) {
+function KpiGroup({ compared, results = [], showNotes = true, heading, children }) {
   const notes = kpiNotes(compared, results)
+  const info = (
+    <InfoTip label="About these values" align={heading ? 'start' : 'end'}>
+      {notes.join('. ')}.
+    </InfoTip>
+  )
 
   return (
     <div className="kpi-group">
-      {showNotes && notes.length > 0 && (
-        <div className="kpi-group-info">
-          <InfoTip label="About these values" align="end">
-            {notes.join('. ')}.
-          </InfoTip>
+      {heading && (
+        <div className="kpi-group-heading">
+          <span>{heading}</span>
+          {showNotes && notes.length > 0 && info}
         </div>
+      )}
+      {!heading && showNotes && notes.length > 0 && (
+        <div className="kpi-group-info">{info}</div>
       )}
       {children}
     </div>
