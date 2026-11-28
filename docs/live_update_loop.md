@@ -15,7 +15,7 @@ simulation/live/publish.py     KPIs of the last two intervals, their playback, r
 frontend/public/data/INT_001/live/    read by the Current Traffic page
 ```
 
-Commands, from the repository root, with the RCRC replay source running (see [RCRC replay source](rcrc_traffic_feed.md)):
+The [launcher](launcher.md) starts the loop together with the RCRC traffic feed: `python -m backend.start`. To run the loop on its own, with the [RCRC traffic feed](rcrc_traffic_feed.md) running, from the repository root:
 
 ```bash
 python simulation/scripts/run_live.py --source rcrc          # runs until Ctrl+C

@@ -8,6 +8,7 @@ New to the project? Read [SUMO network](sumo_network.md), [Simulation integratio
 
 | Area | Document | Covers |
 | --- | --- | --- |
+| Running it | [Launcher](launcher.md) | Starting everything with one command, its checks and messages |
 | Traffic data | [RCRC traffic feed](rcrc_traffic_feed.md) | Loading the RCRC report and the replay clock |
 | | [Traffic ingestion](traffic_ingestion.md) | Turning source observations into canonical records |
 | | [Traffic demand transformation](traffic_demand_transformation.md) | From detector counts to movement demand, including shared lanes and missing counts |

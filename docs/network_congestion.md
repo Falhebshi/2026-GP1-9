@@ -31,7 +31,7 @@ The timeline bar of each 15 minutes is the speed of the slowest 20% of the road 
 
 ## Running it
 
-From the repo root, each in its own terminal:
+The [launcher](launcher.md) starts the map server together with everything it needs: `python -m backend.start`. To run the services one by one, for debugging, start each from the repo root in its own terminal:
 
 ```bash
 uvicorn traffic_source.rcrc_replay.server:app --port 8002  # RCRC replay, port 8002 (docs/rcrc_traffic_feed.md)

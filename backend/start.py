@@ -11,7 +11,7 @@ fix what it can (npm ci, the administrator account), and loads the RCRC
 report into the feed if that was never done. It then starts each service
 once the one it needs answers, showing a live status panel, and when
 everything is up prints the addresses and opens the website. After that,
-the services' output follows in this terminal, each line labelled with
+the services' output follows in this terminal, each line labeled with
 its service; request logs are hidden unless --verbose. Ctrl+C stops
 everything.
 
@@ -24,7 +24,7 @@ on Ctrl+C, so a history run using it is not cut off. The calibration
 setting JAADAH_REPLAY_OFFSET_WEEKS is left out of what the launcher
 starts, so the feed always runs on the 13-week demonstration clock.
 
-Colours and the redrawing panel need a terminal; NO_COLOR=1 turns them
+Colors and the redrawing status line need a terminal; NO_COLOR=1 turns them
 off.
 
 The live update loop needs SUMO. Without it, the launcher says so and
@@ -487,7 +487,7 @@ BANNER = (
     "╚█████╔╝██║  ██║██║  ██║██████╔╝██║  ██║██║  ██║",
     " ╚════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝",
 )
-# One 256-colour shade per banner row, cyan to violet
+# One 256-color shade per banner row, cyan to violet
 BANNER_SHADES = ("38;5;51", "38;5;45", "38;5;39", "38;5;33", "38;5;63", "38;5;99")
 
 FANCY = {
@@ -517,7 +517,7 @@ PLAIN = {
 
 LABEL_COLOURS = {"rcrc": "36", "network": "34", "accounts": "35", "website": "32", "live": "33"}
 
-# uvicorn's level prefixes, dropped from the line and shown as a colour instead
+# uvicorn's level prefixes, dropped from the line and shown as a color instead
 UVICORN_LEVELS = (("INFO:", None), ("WARNING:", "33"), ("ERROR:", "31"), ("CRITICAL:", "31"))
 
 # One request: in a server's access log, e.g.
@@ -535,7 +535,7 @@ EXCEPTION_LINE = re.compile(r"^[A-Za-z_][\w.]*(?:Error|Exception): ")
 
 def colour_supported(stream, environ: dict[str, str] | None = None) -> bool:
     """
-    Colours only on a real terminal, unless NO_COLOR is set; switched on
+    Colors only on a real terminal, unless NO_COLOR is set; switched on
     in older Windows consoles.
     """
 
@@ -601,7 +601,7 @@ def progress_bar(done: int, total: int, width: int, full: str, empty: str) -> st
 
 class Console:
     """
-    Everything the launcher prints. live is True on a colour terminal,
+    Everything the launcher prints. live is True on a color terminal,
     where the status line redraws in place.
     """
 
@@ -1178,7 +1178,7 @@ def main(argv: list[str] | None = None) -> int:
     except (KeyboardInterrupt, EOFError):
         # Ctrl+C at a prompt, or during npm ci or the report load
         console.write()
-        console.note("Cancelled; nothing was started.")
+        console.note("Canceled; nothing was started.")
         return 130
     if check is None:
         return 1

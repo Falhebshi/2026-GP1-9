@@ -53,10 +53,9 @@ python -m backend.start
 The launcher checks the setup and lists what is missing, offers to run `npm ci` and create the administrator account, and loads the RCRC report if needed. It then starts the RCRC traffic feed, the network map server, the accounts server, the website, and the live update loop in order, and opens `http://localhost:5173`. Ctrl+C stops everything.
 
 - Flags: `--no-live` starts everything but the live update loop, `--no-browser` doesn't open the website, and `--verbose` shows every request.
-- The network map server takes about a minute to start. A new live chain, on the first start or after more than two hours stopped, takes a few minutes to warm up.
 - Keep the computer awake: sleep pauses the live update loop. On Windows, set sleep to Never while plugged in; on macOS, run `caffeinate -dis python -m backend.start`.
-- An RCRC traffic feed already running on port 8002, such as one the nightly history run started, is reused and left running.
-- `JAADAH_REPLAY_OFFSET_WEEKS` is left out, so the launcher's feed always runs on the 13-week demonstration clock.
+
+What it checks, every message, a feed that is already running, and its limits are in [Launcher](docs/launcher.md).
 
 ### One-time setup
 
