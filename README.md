@@ -11,7 +11,7 @@ The study intersection is `INT_001`, Prince Turki Al-Awwal Rd × Imam Saud Rd. I
 - **Frontend:** React 19, Vite, React Router, MapLibre GL, deck.gl, oxlint.
 - **Python:** FastAPI, Uvicorn, Pydantic, pandas, NumPy, SciPy, Shapely, pyproj, Matplotlib, argon2-cffi, pytest.
 - **Simulation:** SUMO, TraCI, sumolib.
-- **Storage:** SQLite and JSON files on each laptop; Release 1 has no shared database.
+- **Storage:** SQLite and JSON files on each laptop; there is no shared database.
 
 ## Repository structure
 
@@ -134,7 +134,7 @@ Each day takes about 40 minutes and 4.3 GB of disk while it runs; days already s
 
 ## Without the private data
 
-You can run the accounts server and the website, log in and manage accounts, see Current Traffic with the committed sample run, run the SUMO smoke run, and run the tests. Network Traffic Overview then shows no road congestion, and Traffic Patterns & Trends shows no history. Everything else reads RCRC data. Traffic Forecast and Alerts are planned for Release 2.
+You can run the accounts server and the website, log in and manage accounts, see Current Traffic with the committed sample run, run the SUMO smoke run, and run the tests. Network Traffic Overview then shows no road congestion, and Traffic Patterns & Trends shows no history. Everything else reads RCRC data. Traffic Forecast and Alerts are not built.
 
 ## Configuration
 

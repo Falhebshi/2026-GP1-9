@@ -158,7 +158,7 @@ The official result stays the 2 + 1 split, because it was fixed before the runs;
 
 ### Conclusion
 
-The SUMO simulation is accepted for use by Jaadah's simulation and intervention-evaluation features at site 1444, with SUMO's default driver settings and the Release 1 Webster plan. Validation meets the target, and calibration falls short of it by one detector-hour, which is within sampling uncertainty; the [longer 3 + 2 split](#longer-split-3--2) gives the same result with the two sets reversed. It is accepted with three limitations, which apply to every result the simulation produces:
+The SUMO simulation is accepted for use by Jaadah's simulation and intervention-evaluation features at site 1444, with SUMO's default driver settings and the all-day Webster plan. Validation meets the target, and calibration falls short of it by one detector-hour, which is within sampling uncertainty; the [longer 3 + 2 split](#longer-split-3--2) gives the same result with the two sets reversed. It is accepted with three limitations, which apply to every result the simulation produces:
 
 1. **The West approach at its busiest hours is limited by the signal plan.**
    - *Cause:* the simulation runs one all-day fixed Webster plan, while the real controller is actuated and lengthens the green of whichever approach is busy. At the West approach's busiest hours, the counted traffic exceeds what the fixed plan's green can serve.

@@ -45,7 +45,7 @@ A digital twin's simulation must carry on from one interval to the next: the que
 | **A2, saved-state chain** (chosen) | Simulate 15 minutes, save SUMO's state, continue from it at the next update | Within 2.8 % of one uninterrupted run, no drift over the day; flat cost |
 | A1, one long TraCI session | One SUMO process all day, cars added live | As far from the uninterrupted run as another seed (12.1 %); a crash loses the state |
 
-A2 also leaves a saved state of "now" at every update, which Release 2's forecasts and interventions can start from.
+A2 also leaves a saved state of "now" at every update, which forecasts and interventions can start from.
 
 ---
 
