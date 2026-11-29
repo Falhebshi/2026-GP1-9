@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import './InfoTip.css'
 
 // A small "i" button next to a heading or value, with a short explanation that is shown only
@@ -18,7 +18,7 @@ import './InfoTip.css'
 // want to read.
 function InfoTip({ label = 'More information', open: mode = 'hover', align = 'start', children }) {
   const [shown, setShown] = useState(false)
-  const [shift, setShift] = useState(0) // px the box moves sideways to stay inside the window
+  const [place, setPlace] = useState(null) // where the box goes in the window, in px
   const rootRef = useRef(null)
   const boxRef = useRef(null)
   const hideTimer = useRef(null)
@@ -43,17 +43,40 @@ function InfoTip({ label = 'More information', open: mode = 'hover', align = 'st
 
   useEffect(() => () => clearTimeout(hideTimer.current), [])
 
-  // Near the edge of the window the box would be cut off: move it back inside, with a small margin
-  useLayoutEffect(() => {
-    if (!shown || !boxRef.current) {
-      setShift(0)
-      return
+  // The box is placed in the window itself (position: fixed), not inside the card, so a card or
+  // column that scrolls cannot cut it off. It goes under the button, moves back inside the window
+  // near its edges, and goes above the button when there is no room below.
+  const placeBox = useCallback(() => {
+    const button = rootRef.current?.querySelector('.info-tip-button')
+    const box = boxRef.current
+    if (!button || !box) return
+    const anchor = button.getBoundingClientRect()
+    const { width, height } = box.getBoundingClientRect()
+    const windowWidth = document.documentElement.clientWidth
+    const windowHeight = document.documentElement.clientHeight
+    let left = align === 'end' ? anchor.right + 4 - width : anchor.left - 4
+    left = Math.max(EDGE_PX, Math.min(left, windowWidth - EDGE_PX - width))
+    let top = anchor.bottom + GAP_PX
+    if (top + height > windowHeight - EDGE_PX && anchor.top - GAP_PX - height >= EDGE_PX) {
+      top = anchor.top - GAP_PX - height
     }
-    const { left, right } = boxRef.current.getBoundingClientRect()
-    const edge = document.documentElement.clientWidth - EDGE_PX
-    if (right > edge) setShift(edge - right)
-    else if (left < EDGE_PX) setShift(EDGE_PX - left)
-  }, [shown])
+    setPlace({ left, top })
+  }, [align])
+
+  useLayoutEffect(() => {
+    if (!shown) {
+      setPlace(null)
+      return undefined
+    }
+    placeBox()
+    // follow the button when the page or a column scrolls, or the window changes size
+    window.addEventListener('scroll', placeBox, true)
+    window.addEventListener('resize', placeBox)
+    return () => {
+      window.removeEventListener('scroll', placeBox, true)
+      window.removeEventListener('resize', placeBox)
+    }
+  }, [shown, placeBox])
 
   // Hover: a short delay before hiding, so the pointer can move from the button to the text
   const show = () => {
@@ -90,10 +113,10 @@ function InfoTip({ label = 'More information', open: mode = 'hover', align = 'st
         <span
           ref={boxRef}
           id={id}
-          style={shift ? { transform: `translateX(${shift}px)` } : undefined}
+          style={place ? { left: place.left, top: place.top } : { visibility: 'hidden' }}
           role={mode === 'hover' ? 'tooltip' : 'dialog'}
           aria-label={mode === 'click' ? label : undefined}
-          className={`info-tip-box info-tip-${align}`}
+          className="info-tip-box"
         >
           {children}
         </span>
@@ -102,7 +125,8 @@ function InfoTip({ label = 'More information', open: mode = 'hover', align = 'st
   )
 }
 
-// How close the box may come to the edge of the window
+// How close the box may come to the edge of the window, and its distance from the button
 const EDGE_PX = 8
+const GAP_PX = 6
 
 export default InfoTip
