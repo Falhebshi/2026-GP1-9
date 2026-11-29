@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Card from '../../components/Card'
 import EmptyState from '../../components/EmptyState'
 import InfoTip from '../../components/InfoTip'
-import { GRADES } from '../../components/LosBadge'
+import { GRADES, LOS_NAMES } from '../../components/LosBadge'
 import useElementWidth from '../../hooks/useElementWidth'
 import './LosDistribution.css'
 
@@ -37,7 +37,7 @@ function LosDistribution({ rows }) {
         <span className="losd-poor-head">
           At E or F
           <InfoTip label="About this column" align="end">
-            Share of intervals at LOS E or F (heavy congestion).
+            Share of intervals at LOS E or F (high or excessive delay).
           </InfoTip>
         </span>
       </div>
@@ -98,9 +98,9 @@ function LosDistribution({ rows }) {
   )
 }
 
-// 'C' → "LOS C"; 'unavailable' → "LOS unavailable"
+// 'C' → "LOS C, Moderate delay"; 'unavailable' → "LOS unavailable"
 function segmentName(grade) {
-  return `LOS ${grade}`
+  return LOS_NAMES[grade] ? `LOS ${grade}, ${LOS_NAMES[grade]}` : `LOS ${grade}`
 }
 
 // 0.153 → "15%"

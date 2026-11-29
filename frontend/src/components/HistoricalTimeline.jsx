@@ -33,6 +33,10 @@ import './HistoricalTimeline.css'
 //   live             false for a simulated run: the bars are not "the last 24 hours", so the
 //                    Live / Historical badge and the "Back to live" button are left out (true unless
 //                    you say otherwise)
+//   measure          what the three levels describe, in the legend and the labels: "congestion"
+//                    (road speeds, Network Traffic Overview) or "delay" (an intersection's level of
+//                    service, which comes from its control delay). "congestion" unless you say
+//                    otherwise
 //
 // Anything you put between <HistoricalTimeline> and </HistoricalTimeline> is
 // shown above the bars, e.g. the peak-period buttons on Network Overview.
@@ -58,6 +62,7 @@ function HistoricalTimeline({
   live = true,
   following = false,
   latest,
+  measure = 'congestion',
   emptyMessage = 'No traffic data is available for the last 24 hours.',
   className = '',
   children,
@@ -87,7 +92,7 @@ function HistoricalTimeline({
       <span className="timeline-swatch timeline-level-low" />
       <span className="timeline-swatch timeline-level-moderate" />
       <span className="timeline-swatch timeline-level-high" />
-      <span>High congestion</span>
+      <span>High {measure}</span>
     </div>
   )
 
@@ -157,7 +162,7 @@ function HistoricalTimeline({
                     <span
                       className={`timeline-swatch timeline-level-${levelOf(hovered)}`}
                     />
-                    {levelLabel(hovered)}
+                    {levelLabel(hovered, measure)}
                   </span>
                 </div>
               )}
@@ -173,7 +178,7 @@ function HistoricalTimeline({
               step={1}
               value={selectedIndex}
               aria-label="Time shown"
-              aria-valuetext={describe(selected, intervalMinutes)}
+              aria-valuetext={describe(selected, intervalMinutes, measure)}
               onChange={(event) => select(Number(event.target.value))}
             />
 
@@ -213,7 +218,7 @@ function HistoricalTimeline({
                 ) : (
                   <Badge variant="warning">Historical</Badge>
                 ))}
-              <span>{describe(selected, intervalMinutes)}</span>
+              <span>{describe(selected, intervalMinutes, measure)}</span>
             </p>
 
             {live && !isLatest && (
@@ -230,11 +235,7 @@ function HistoricalTimeline({
 
 // ---- Helpers ---------------------------------------------------------------
 
-const LEVEL_LABELS = {
-  low: 'Low congestion',
-  moderate: 'Moderate congestion',
-  high: 'High congestion',
-}
+const LEVEL_WORDS = { low: 'Low', moderate: 'Moderate', high: 'High' }
 
 // Position of the selected bar. null means the newest one. If the exact time
 // is not in the list (it may have dropped off the left edge), use the bar
@@ -260,12 +261,13 @@ function hasValue(point) {
 
 // Which color class a bar gets. Unknown or missing levels are drawn grey.
 function levelOf(point) {
-  return hasValue(point) && LEVEL_LABELS[point.level] ? point.level : 'none'
+  return hasValue(point) && LEVEL_WORDS[point.level] ? point.level : 'none'
 }
 
-function levelLabel(point) {
+// "High congestion", or "High delay" with measure "delay"
+function levelLabel(point, measure) {
   if (!hasValue(point)) return point.note ?? 'No data'
-  return LEVEL_LABELS[point.level] ?? 'Not classified'
+  return LEVEL_WORDS[point.level] ? `${LEVEL_WORDS[point.level]} ${measure}` : 'Not classified'
 }
 
 // 0 to 1 becomes "0%" to "100%". A bar with no data becomes a short stub.
@@ -298,7 +300,7 @@ function formatRange(date, intervalMinutes) {
 }
 
 // "Sat 10 Oct, 07:15 – 07:30 · High congestion"
-function describe(point, intervalMinutes) {
+function describe(point, intervalMinutes, measure) {
   const day = point.date
     .toLocaleDateString('en-GB', {
       weekday: 'short',
@@ -307,7 +309,7 @@ function describe(point, intervalMinutes) {
       timeZone: RIYADH_TIME_ZONE,
     })
     .replace(',', '') // some browsers write "Sat, 10 Oct"
-  return `${day}, ${formatRange(point.date, intervalMinutes)} · ${levelLabel(point)}`
+  return `${day}, ${formatRange(point.date, intervalMinutes)} · ${levelLabel(point, measure)}`
 }
 
 export default HistoricalTimeline

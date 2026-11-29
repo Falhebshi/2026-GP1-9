@@ -16,6 +16,7 @@ cd frontend; npm run dev                                             # website, 
 ```
 
 The [RCRC traffic feed](rcrc_traffic_feed.md) and the [accounts server](accounts.md) have their own documents. The map server needs the RCRC traffic feed running. On its first start it fills the last 7 days; after that it adds each completed 15 minutes. With `JAADAH_NETWORK_SOURCE=synthetic`, it uses the older synthetic speeds instead.
+Both sources need the private data: the synthetic one reads the RCRC sample in `jaadah-private-data/`. Without it, the map server can't start, and the page shows the basemap without road colors.
 
 The speeds are stored in `data/network_congestion/network_speeds.db`, which is not in Git. If the server says the database was built from other inputs, delete the file and start the server again.
 
@@ -88,7 +89,7 @@ The basemap is OpenFreeMap: `positron` in light mode and `dark` in night mode, s
 
 ## Limitations and open points
 
-- **Modeled, not measured.** Only site 1444 is counted. The city level is calibrated to TomTom, so agreeing with TomTom proves nothing; the only independent check is the validation script.
+- **Modeled, not measured.** Only site 1444 is counted. The city level is scaled to TomTom, so agreeing with TomTom proves nothing; the only independent check is the validation script.
 - **Two fixed days.** The road ranking comes from one Wednesday, 16 Sep 2026, for Sunday–Thursday, and one Friday, 18 Sep 2026, for Friday and Saturday. Other days differ only through TomTom's day-of-week pattern and the day factor.
 - **Not an equilibrium assignment.** Trips are loaded in four rounds, `ASSIGNMENT_ROUNDS`, not iterated until no driver can find a faster route.
 - **The model's evening is lighter than TomTom's.** Commuting and school alone don't make the evening the busiest period; the TomTom level corrects the overall level, not each road.

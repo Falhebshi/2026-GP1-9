@@ -498,8 +498,9 @@ function groupByInterval(run, results, approaches) {
   })
 }
 
-// LOS grades by colour of the timeline bar
-const BAR_LEVELS = { A: 'low', B: 'low', C: 'low', D: 'moderate', E: 'high', F: 'high' }
+// LOS grades by colour of the timeline bar: A-B low, C-D moderate, E-F high delay, the HCM
+// boundaries between B and C and between D and E, as the 3D tint and the network map
+const BAR_LEVELS = { A: 'low', B: 'low', C: 'moderate', D: 'moderate', E: 'high', F: 'high' }
 
 // One timeline bar for an interval: its height from the intersection's control delay (80 s/veh,
 // where LOS F starts, is a full bar) and its colour from the level of service. No delay, no bar,
