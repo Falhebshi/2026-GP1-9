@@ -517,3 +517,100 @@ def test_a_loop_starting_with_a_filler_command_tidies_up_leftovers(tmp_path):
     staging.mkdir(parents=True)
     make_loop(tmp_path, command=[sys.executable, "-c", "pass"])  # nothing published: nothing to keep
     assert not staging.exists()
+
+
+# ============================================================
+# THE LOOP FREEZES ITS FILLER WHILE IT UPDATES (REAL PROCESSES)
+# ============================================================
+
+COUNTER = r'''
+import subprocess, sys, time
+from pathlib import Path
+folder = Path(sys.argv[1])
+if len(sys.argv) == 2:  # the parent starts a child, as the filler starts SUMO
+    subprocess.Popen([sys.executable, __file__, sys.argv[1], "child"])
+name = "child" if len(sys.argv) > 2 else "parent"
+count = 0
+while True:
+    count += 1
+    (folder / name).write_text(str(count))
+    time.sleep(0.02)
+'''
+
+
+def counters(folder):
+    import time
+
+    for _ in range(200):  # wait until both are counting
+        if (folder / "parent").exists() and (folder / "child").exists():
+            break
+        time.sleep(0.05)
+
+    def read(name):
+        for _ in range(20):
+            try:
+                return int((folder / name).read_text() or 0)
+            except (OSError, ValueError):  # caught mid-write
+                time.sleep(0.01)
+        return -1
+
+    return read("parent"), read("child")
+
+
+def start_counter(tmp_path):
+    import subprocess
+
+    from simulation.live.freeze import new_group
+
+    script = tmp_path / "counter.py"
+    script.write_text(COUNTER, encoding="utf-8")
+    return subprocess.Popen([sys.executable, str(script), str(tmp_path)], **new_group())
+
+
+def test_freezing_stops_a_process_and_the_processes_it_started(tmp_path):
+    """Runs on Windows too: this is the check that freezing works on the laptop running the loop."""
+    import time
+
+    from simulation.live.freeze import freeze, thaw
+
+    process = start_counter(tmp_path)
+    job = FillerJob(process, tmp_path / "staging", tmp_path / "work", [])
+    try:
+        counters(tmp_path)
+        assert freeze(process.pid)
+        time.sleep(0.3)  # let any write in progress finish
+        frozen_at = counters(tmp_path)
+        time.sleep(1.0)
+        assert counters(tmp_path) == frozen_at, "a frozen process went on"
+
+        assert thaw(process.pid)
+        time.sleep(1.0)
+        parent, child = counters(tmp_path)
+        assert parent > frozen_at[0] and child > frozen_at[1], "a thawed process did not go on"
+    finally:
+        job.stop()
+
+
+def test_the_loop_freezes_its_filler_while_it_updates_and_stops_it_frozen(tmp_path):
+    import time
+
+    loop = make_loop(tmp_path)
+    process = start_counter(tmp_path)
+    loop.filler = FillerJob(process, tmp_path / "live" / STAGING_DIR, tmp_path / "work" / "backfill", [])
+    counters(tmp_path)
+
+    loop._set_busy(True)
+    assert loop.filler.frozen
+    time.sleep(0.3)
+    frozen_at = counters(tmp_path)
+    time.sleep(0.6)
+    assert counters(tmp_path) == frozen_at
+
+    loop._set_busy(False)
+    assert not loop.filler.frozen
+    time.sleep(0.6)
+    assert counters(tmp_path)[0] > frozen_at[0]
+
+    loop._set_busy(True)  # frozen again, then the loop stops: the filler must still end
+    loop.stop()
+    assert process.poll() is not None and loop.filler is None

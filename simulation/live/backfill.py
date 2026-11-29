@@ -24,15 +24,16 @@ Rules applied, and why:
   loop would have run, so its results are those the page would have
   shown. Simulating the warm-up again costs about a tenth of an update;
   the KPIs and the playback, nine tenths, have to be built anyway.
-- It runs in a separate process at low priority, so the live updates
-  are not delayed: the KPIs and the playback are Python work, which a
-  thread in the loop's own process would hold up. Low priority alone is
-  not enough (it does not lower disk use, and a laptop has two to four
-  cores), so it also steps aside: while the loop updates, the loop
-  raises a flag (a file named loop_busy in the filler's working folder)
-  and the filler waits before its next interval. A live update then
-  shares the computer only with the rest of the one interval the filler
-  was simulating.
+- It runs in a separate process at low priority, and the loop freezes
+  it, with its SUMO run, while it updates (simulation/live/freeze.py),
+  so the live updates are not delayed: the KPIs and the playback are
+  Python work, which a thread in the loop's own process would hold up,
+  and low priority alone does not lower disk use. Measured on a laptop
+  at the evening peak, a live update took 268-367 s with the filler
+  running alongside, against a budget of about 240 s.
+- If freezing fails, a flag still makes the filler wait: the loop
+  raises it (a file named loop_busy in the filler's working folder)
+  while it updates, and the filler waits before its next interval.
 - Its run IDs carry the tag _B, so they never match a chain the loop ran,
   and it keeps its working files in a folder of its own (it never
   writes the loop's active.json).
@@ -70,6 +71,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from simulation.live.chain import INTERVAL, chain_day
+from simulation.live.freeze import freeze, new_group, thaw
 
 log = logging.getLogger("jaadah.live.backfill")
 
@@ -191,6 +193,7 @@ class FillerJob:
     work_root: Path
     ranges: list[tuple[datetime, datetime]]
     registered: set[str] = field(default_factory=set)
+    frozen: bool = False
 
     @classmethod
     def start(cls, command: list[str], ranges, staging_root: Path, work_root: Path) -> "FillerJob":
@@ -198,11 +201,26 @@ class FillerJob:
         arguments = [*command, "--out", str(staging_root), "--work-dir", str(work_root)]
         for start, end in ranges:
             arguments += ["--range", start.isoformat(), end.isoformat()]
-        process = subprocess.Popen(arguments, **low_priority())
+        process = subprocess.Popen(arguments, **low_priority(), **new_group())
         return cls(process, staging_root, work_root, list(ranges))
 
     def running(self) -> bool:
         return self.process.poll() is None
+
+    def freeze(self) -> bool:
+        """Freeze the filler and its SUMO run (simulation/live/freeze.py); False if that failed."""
+
+        if self.frozen:
+            return True
+        if not self.running():
+            return False
+        self.frozen = freeze(self.process.pid)
+        return self.frozen
+
+    def thaw(self) -> None:
+        if self.frozen:
+            thaw(self.process.pid)
+            self.frozen = False
 
     def finished(self) -> list[Path]:
         """The stretches marked done and not yet moved into earlier/, in the order filled."""
@@ -221,6 +239,7 @@ class FillerJob:
         them (LiveLoop._keep_filled).
         """
 
+        self.thaw()  # a frozen process does not act on a signal to stop
         if self.running():
             # With its SUMO run: terminate() alone would leave the segment it was running going
             try:
@@ -230,7 +249,10 @@ class FillerJob:
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     )
                 else:
-                    self.process.send_signal(signal.SIGINT)  # subprocess.run stops SUMO when interrupted
+                    try:
+                        os.killpg(self.process.pid, signal.SIGINT)  # its own group: the filler and its SUMO run
+                    except OSError:
+                        self.process.send_signal(signal.SIGINT)
             except OSError:
                 pass
             try:

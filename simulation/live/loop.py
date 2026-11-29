@@ -154,6 +154,7 @@ class LiveLoop:
         self._built: dict[datetime, object] = {}  # demand built while choosing a warm-up
         self.clock_offset_s = 0
         self.filler: FillerJob | None = None
+        self._freeze_warned = False
         self._look_for_gaps = True  # once the loop has published, and after each new chain's first update
         if settings.backfill_command:
             self._keep_filled()  # left by a filler that was stopped with its loop
@@ -475,9 +476,11 @@ class LiveLoop:
 
     def _set_busy(self, busy: bool) -> None:
         """
-        Raise or lower the flag that makes a running filler wait
-        (simulation/live/backfill.py), so a live update has the computer
-        to itself: low priority alone does not lower a process's disk use.
+        While the loop updates, freeze a running filler and its SUMO run
+        (simulation/live/freeze.py), so a live update has the computer to
+        itself; let it go on afterwards. The busy flag, which makes the
+        filler wait before its next interval, stays as a fallback for a
+        filler that could not be frozen.
         """
 
         if self.filler is None and not busy:
@@ -485,6 +488,12 @@ class LiveLoop:
             return
         if self.filler is None:
             return
+        if busy:
+            if not self.filler.freeze() and self.filler.running() and not self._freeze_warned:
+                log.warning("the filler could not be frozen; it only waits between its intervals")
+                self._freeze_warned = True
+        else:
+            self.filler.thaw()
         flag = busy_flag(self._filler_folders()[1])
         try:
             if busy:
