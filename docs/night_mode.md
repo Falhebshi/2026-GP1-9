@@ -8,7 +8,7 @@ The moon / sun button at the end of the nav bar, and on the Login page, switches
 - **`frontend/src/theme/theme-dark.css` gives the color roles from `frontend/src/index.css` new values** when `data-theme="dark"`. Components don't change: they already use `var(--color-...)`. The file is imported in `frontend/src/main.jsx` after `frontend/src/index.css`.
 - **`frontend/src/hooks/useTheme.js`** reads and switches the mode, saves the choice in `localStorage` under the key `jaadah-theme`, and follows the computer's setting until the user picks one. Where the browser supports it, the switch is a short cross-fade.
 - **`frontend/src/components/ThemeToggle.jsx`** is the button. Screen readers hear "Night mode, on/off".
-- **The Network Overview map switches basemap too:** OpenFreeMap `positron` in light mode and `dark` in night mode, set in `NetworkMap.jsx`. `map.setStyle()` keeps our own sources and layers, the segments, heat and intersections, across the switch.
+- **The Network Traffic Overview map switches basemap too:** OpenFreeMap `positron` in light mode and `dark` in night mode, set in `NetworkMap.jsx`. `map.setStyle()` keeps our own sources and layers, the segments, heat and intersections, across the switch.
 
 ## Rules for new code
 

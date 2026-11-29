@@ -121,7 +121,7 @@ python analysis/calibration/calibration_charts.py
 
 Results stay in `jaadah-private-data/processed/calibration/`.
 
-### Traffic history for the Trends page
+### Traffic history for Traffic Patterns & Trends
 
 With the RCRC traffic feed running:
 
