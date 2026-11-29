@@ -51,6 +51,7 @@ import math
 import os
 import shutil
 import sys
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -72,7 +73,7 @@ from backend.outputs.vehicles import load_vehicle_movements
 from jaadah.models.mappings import NetworkMappingConfig
 from jaadah.models.scenario import SimulationRun, SimulationRunStatus
 from jaadah.sumo_demand.planner import RunWindow
-from simulation.live.chain import INTERVAL, INTERVAL_S, LAG_S, ChainRecord
+from simulation.live.chain import INTERVAL, INTERVAL_S, LAG_S, ChainRecord, chain_day
 from simulation.live.outputs import combine_fcd, combine_tls_states, combine_tripinfo
 from simulation.live.segments import segment_files
 
@@ -105,13 +106,34 @@ def live_folder(intersection_id: str) -> Path:
     return FRONTEND_DATA_DIR / intersection_id / LIVE_SCENARIO
 
 
+# On Windows a rename fails while another program has the file open for a
+# moment: a sync client such as OneDrive, a virus scanner, the dev server or
+# the browser reading it. Such a lock lasts milliseconds to a second or so,
+# so a rename is tried again for up to about 5 seconds before it fails.
+REPLACE_ATTEMPTS = 25
+REPLACE_WAIT_S = 0.2
+
+
+def replace(source: Path, target: Path) -> None:
+    """os.replace, tried again while Windows reports the file as in use (PermissionError)."""
+
+    for attempt in range(REPLACE_ATTEMPTS):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == REPLACE_ATTEMPTS - 1:
+                raise
+            time.sleep(REPLACE_WAIT_S)
+
+
 def write_json_atomic(path: Path, payload: dict, compact: bool = True) -> Path:
     """Write JSON under a temporary name, then rename it into place."""
 
     temporary = path.with_name(path.name + ".tmp")
     text = json.dumps(payload, separators=(",", ":")) if compact else json.dumps(payload, indent=1)
     temporary.write_text(text + "\n", encoding="utf-8")
-    os.replace(temporary, path)
+    replace(temporary, path)
     return path
 
 
@@ -313,7 +335,7 @@ class LivePublisher:
         """Move a new chain's files from .next/ into live/, run.json last."""
 
         for path in sorted(staging.iterdir(), key=lambda item: item.name == RUN_FILE):
-            os.replace(path, self.output_dir / path.name)
+            replace(path, self.output_dir / path.name)
         staging.rmdir()
 
     def published_run_id(self) -> str | None:
@@ -375,7 +397,7 @@ class LivePublisher:
             if not path.is_file():
                 continue
             if current is not None and path.suffix == ".json":
-                os.replace(path, previous / path.name)
+                replace(path, previous / path.name)
             elif path.suffix in (".json", ".tmp"):
                 path.unlink()
         if current is not None:
@@ -399,11 +421,16 @@ class LivePublisher:
         earlier.mkdir(exist_ok=True)
         target = earlier / run_id
         remove_published(target)
-        os.replace(previous, target)
+        replace(previous, target)
         self._write_earlier_index()
 
     def earlier_runs(self) -> list[Path]:
-        """The folders in earlier/ that hold a run, oldest first."""
+        """
+        The folders in earlier/ that hold a run, oldest first: by the
+        first moment each run shows, not by its run start. Every chain of
+        a day starts at 02:45 (a restart warms up from the start of the
+        day), so the run start does not tell them apart.
+        """
 
         earlier = self.output_dir / EARLIER_DIR
         if not earlier.is_dir():
@@ -412,8 +439,89 @@ class LivePublisher:
         for folder in earlier.iterdir():
             path = folder / RUN_FILE
             if folder.is_dir() and path.is_file():
-                runs.append((json.loads(path.read_text(encoding="utf-8"))["run_start"], folder))
-        return [folder for _, folder in sorted(runs)]
+                runs.append((shown_from(json.loads(path.read_text(encoding="utf-8"))), folder.name, folder))
+        return [folder for *_, folder in sorted(runs)]
+
+    def published_runs(self) -> list[dict]:
+        """The run.json of every published run: live/, previous/ and each run in earlier/."""
+
+        folders = [self.output_dir, self.output_dir / PREVIOUS_DIR, *self.earlier_runs()]
+        return [
+            json.loads((folder / RUN_FILE).read_text(encoding="utf-8"))
+            for folder in folders if (folder / RUN_FILE).is_file()
+        ]
+
+    def missing_ranges(self, newest_end: datetime) -> list[tuple[datetime, datetime]]:
+        """
+        The stretches of the last 24 hours before the live run that no
+        published run covers, newest first, as (start, end) on the
+        15-minute grid. These are the "Not simulated" bars of the page
+        before the live run; the timeline after the live run's start is
+        the live run's own. A stretch never crosses 03:00, so each is one
+        day's chain, and the short part of today is filled in before the
+        long day before it.
+        """
+
+        runs = self.published_runs()
+        live = next((run for run in runs if run["run_id"] == self.published_run_id()), None)
+        if live is None:
+            return []
+
+        covered = set()
+        for run in runs:
+            start = datetime.fromisoformat(run["run_start"])
+            for second in range(int(run["analysis_start_s"]), int(run["analysis_end_s"]), int(run["interval_s"])):
+                covered.add(start + timedelta(seconds=second))
+
+        window_start = newest_end - KEEP_PUBLISHED
+        moment = shown_from(live) - INTERVAL
+        ranges: list[tuple[datetime, datetime]] = []
+        end = None
+        while moment >= window_start:
+            if end is not None and (moment in covered or chain_day(moment) != chain_day(moment + INTERVAL)):
+                ranges.append((moment + INTERVAL, end))  # a covered interval, or 03:00, ends the stretch
+                end = None
+            if end is None and moment not in covered:
+                end = moment + INTERVAL
+            moment -= INTERVAL
+        if end is not None:
+            ranges.append((moment + INTERVAL, end))
+        return ranges
+
+    def register_backfill(self, staging: Path, newest_end: datetime) -> list[str]:
+        """
+        Move the runs a filler published into staging (a folder named
+        live, with its own previous/ and earlier/) into earlier/, each
+        run's files with run.json last, then trim them to the last
+        24 hours and list them in earlier/index.json. Only the loop calls
+        this, so only the loop writes earlier/. Returns the run IDs moved.
+        """
+
+        staged_earlier = staging / EARLIER_DIR
+        older = sorted(item for item in staged_earlier.iterdir() if item.is_dir()) if staged_earlier.is_dir() else []
+        folders = [*older, staging / PREVIOUS_DIR, staging]
+        earlier = self.output_dir / EARLIER_DIR
+        moved = []
+        for folder in folders:
+            path = folder / RUN_FILE
+            if not path.is_file():
+                continue
+            run_json = json.loads(path.read_text(encoding="utf-8"))
+            run_json["status"] = SimulationRunStatus.COMPLETED.value
+            write_json_atomic(path, run_json, compact=False)
+
+            earlier.mkdir(exist_ok=True)
+            target = earlier / run_json["run_id"]
+            remove_published(target)
+            target.mkdir()
+            # the files only (the staging live/ also holds previous/ and earlier/), run.json last
+            for item in sorted(folder.iterdir(), key=lambda entry: entry.name == RUN_FILE):
+                if item.is_file() and item.suffix == ".json":
+                    replace(item, target / item.name)
+            moved.append(run_json["run_id"])
+
+        self.trim_previous(newest_end)
+        return moved
 
     def _write_earlier_index(self) -> None:
         """earlier/index.json: the run IDs (folder names) in earlier/, oldest first."""
@@ -437,6 +545,12 @@ class LivePublisher:
         for folder in self.earlier_runs():
             trim_published(folder, newest_end)
         self._write_earlier_index()
+
+
+def shown_from(run_json: dict) -> datetime:
+    """The first moment a published run shows: its run start plus its analysis start."""
+
+    return datetime.fromisoformat(run_json["run_start"]) + timedelta(seconds=run_json["analysis_start_s"])
 
 
 def check_output_folder(folder: Path) -> None:
