@@ -1,6 +1,4 @@
-# Accounts and Login
-
-## Overview
+# Accounts and login
 
 Jaadah has two kinds of account: **traffic engineers**, who use the traffic pages, and **administrators**, who manage engineer accounts. Every page except Login needs a logged-in account of the right role.
 
@@ -31,15 +29,13 @@ frontend/src/
                                panel, the Create account form
 ```
 
-This document covers the backlog items PBI 31 (log in), PBI 32 (log out), ADM-02 (list engineers), ADM-01 (create engineer accounts), ADM-03 (activate and deactivate), ADM-05 (change an engineer's password), ADM-04 (delete an engineer account) and the account parts of NFR-03 (security). The standards behind each rule are listed under [Sources](#sources).
+This document covers these backlog items: PBI 31, log in; PBI 32, log out; ADM-02, list engineers; ADM-01, create engineer accounts; ADM-03, activate and deactivate; ADM-05, change an engineer's password; ADM-04, delete an engineer account; and the account parts of NFR-03, security. The standards behind each rule are listed under [Sources](#sources).
 
----
-
-## Running It
+## How to run it
 
 The accounts database starts empty and Jaadah has no default login, so create an administrator once:
 
-```bash
+```powershell
 python -m backend.accounts.create_admin --name "Noura Almutairi" --email noura@ksu.edu.sa
 ```
 
@@ -47,7 +43,7 @@ It asks for the password twice without showing it on screen, checks it with the 
 
 To set up your own laptop in one step, add `--engineer-email` to also create your traffic engineer account, with the same name and password:
 
-```bash
+```powershell
 python -m backend.accounts.create_admin --name "Noura Almutairi" --email noura.admin@ksu.edu.sa --engineer-email noura@ksu.edu.sa
 ```
 
@@ -55,26 +51,24 @@ The two emails must differ, the password must not be made of the name or either 
 
 Accounts live in each laptop's own database: an account created on one laptop does not exist on another. Each teammate sets up their own. Engineer accounts are created by an administrator on the [Admin Dashboard](#admin-dashboard).
 
-Then start the accounts server next to the website:
+The [launcher](launcher.md) starts the accounts server with everything else: `python -m backend.start`. To start it on its own, next to the website:
 
-```bash
-uvicorn backend.accounts.server:app --port 8003
+```powershell
+python -m uvicorn backend.accounts.server:app --port 8003
 ```
 
 The database is created at `data/accounts/accounts.db`. It holds password hashes, so it is listed in `.gitignore` and never committed. Deleting it removes every account and session.
 
-When Jaadah is reached over HTTPS, start the server with `JAADAH_SECURE_COOKIE=true` so the session cookie is only sent over HTTPS (see [Sessions](#sessions)). On the local `http://localhost` website leave it unset.
+When Jaadah is reached over HTTPS, start the server with `JAADAH_SECURE_COOKIE=true` so the session cookie is only sent over HTTPS, as [Sessions](#sessions) describes. On the local `http://localhost` website leave it unset.
 
----
-
-## Roles and Pages
+## Roles and pages
 
 | Role | First page after login | Can open |
 |---|---|---|
 | Traffic engineer | Network Traffic Overview (`/overview`) | the traffic pages |
 | Administrator | Admin Dashboard (`/admin`) | the Admin Dashboard only |
 
-`RequireRole` (in `App.jsx`) asks the accounts server who is logged in every time the page address changes:
+`RequireRole`, in `App.jsx`, asks the accounts server who is logged in every time the page address changes:
 
 | Who opens a page | Result |
 |---|---|
@@ -86,30 +80,28 @@ Each role sees only what its job needs: an administrator's password gives no acc
 
 Someone already logged in who opens `/login` goes straight to their own first page.
 
-The component gallery (`/preview`) is for development and needs no login.
+The component gallery, `/preview`, is for development and needs no login.
 
-These checks are in the website. The traffic servers (ports 8000 to 8002) do not check logins.
-
----
+These checks are in the website. The traffic servers, on ports 8000 to 8002, do not check logins.
 
 ## Admin Dashboard
 
-The Admin Dashboard (`/admin`) has the list of engineer accounts on the left and a **panel** on the right (under the list on a narrow screen).
+The Admin Dashboard (`/admin`) has the list of engineer accounts on the left and a **panel** on the right, or under the list on a narrow screen. The result of an action, such as "Account created for Omar Alharbi.", appears in a popup at the top of the page, over the content so nothing moves, and closes after 5 seconds or with its × button.
 
-### The List of Engineers (ADM-02)
+### The list of engineers (ADM-02)
 
 Every engineer account, with its name, email and status, ordered by name A to Z ignoring capital letters. Administrators are not listed: they are managed only with `create_admin`.
 
 | Status | Shown as |
 |---|---|
 | `active` | green "Active" badge |
-| `inactive` | grey "Inactive" badge |
+| `inactive` | gray "Inactive" badge |
 
 With no engineer accounts the page says "No engineer accounts yet" and invites the administrator to create one.
 
 Clicking an engineer selects them (their row turns lavender with an indigo bar) and opens their **details** in the panel: email, status and the date the account was created (in Riyadh time), with the account actions underneath.
 
-### Activating and Deactivating (ADM-03)
+### Activating and deactivating (ADM-03)
 
 | The engineer is | The panel offers | What happens |
 |---|---|---|
@@ -120,7 +112,7 @@ Deactivating **ends all of the engineer's sessions at once** on the server, so a
 
 If another tab deleted the account meanwhile, the action answers "This account no longer exists." and the list refreshes.
 
-### Changing a Password (ADM-05)
+### Changing a password (ADM-05)
 
 **Change password** opens a form in the panel under the engineer's details:
 
@@ -141,9 +133,9 @@ Both fields are hidden by default with **Show**/**Hide**; the new password also 
 
 **Cancel** closes the form and changes nothing. A refused password (too short, common, made of the engineer's own name or email) shows its message under the field and changes nothing; it is never hashed.
 
-### Deleting an Account (ADM-04)
+### Deleting an account (ADM-04)
 
-**Delete account** (the red button) asks first: "Delete Omar Alharbi's account? This can't be undone. They won't be able to log in, and the account is removed from the list." **Cancel** changes nothing; the red **Delete account** under the question deletes the account. Then:
+**Delete account** (the red button) asks first: "Delete Omar Alharbi's account?", then "Omar Alharbi (omar@ksu.edu.sa) will be removed and can't log in. This can't be undone." For an active account it also offers **Deactivate the account** instead, for when only their access should pause. **Cancel** changes nothing and has the focus, so pressing Enter by mistake deletes nothing; the red **Delete account** under the question deletes the account. Then:
 
 - the account is removed from the database, and from the list, with nothing selected and the line "Omar Alharbi's account was deleted.";
 - **all of the engineer's sessions end** with it, as for deactivating;
@@ -152,7 +144,7 @@ Both fields are hidden by default with **Show**/**Hide**; the new password also 
 
 Deleting is for an account that should not come back, such as one created with a mistake; **Deactivate** keeps the account for later. Administrators cannot be deleted from the dashboard. If another tab already deleted the account, the action answers "This account no longer exists." and the list refreshes.
 
-### Creating an Engineer Account (ADM-01)
+### Creating an engineer account (ADM-01)
 
 **Create account** opens the form in the panel:
 
@@ -171,7 +163,7 @@ After the account is created, the new engineer appears in the list, selected, wi
 
 The new engineer can log in at once and lands on Network Traffic Overview.
 
-### Generated Passphrases
+### Generated passphrases
 
 **Generate** asks the server for five words picked at random from the **EFF large word list** (7,776 words) with Python's `secrets` module, joined by hyphens:
 
@@ -189,13 +181,11 @@ addd35536511597a02fa0a9ff1e5284677b8883b83e986e43f15a3db996b903e
 
 The EFF Large Wordlist for Passphrases is by Joseph Bonneau and the Electronic Frontier Foundation (2016), https://www.eff.org/dice, licensed under Creative Commons Attribution 3.0 United States (CC BY 3.0 US). The copy comes from EFF's repository `EFForg/eff_diceware`.
 
----
-
-## Password Rules
+## Password rules
 
 `password_problem(password, name, email)` returns why a new password is refused, or `None`. The same rules apply to every account and to `create_admin`. They follow NIST SP 800-63B-4, which applies when a password is the only login factor, as in Jaadah.
 
-The same rules apply to passwords typed by an administrator, generated passphrases and `create_admin`. The password is first normalised to Unicode NFC, so "é" typed as one character or as "e" plus an accent is the same password. Then, in order:
+The same rules apply to passwords typed by an administrator, generated passphrases and `create_admin`. The password is first normalized to Unicode NFC, so "é" typed as one character or as "e" plus an accent is the same password. Then, in order:
 
 | Rule | Refused example | Message |
 |---|---|---|
@@ -205,7 +195,7 @@ The same rules apply to passwords typed by an administrator, generated passphras
 
 There are **no composition rules** (such as "must contain a number or a symbol"): NIST forbids them, because they reject strong long phrases and accept weak short ones. `sara likes long morning walks` is accepted; `P@ssw0rd!` is not (too short).
 
-### Name, Email and "jaadah"
+### Name, email and "jaadah"
 
 NIST allows refusing "context-specific words, such as the name of the service, the username, and derivatives thereof", and requires the **whole** password to be compared, not parts of it. Jaadah applies this as follows:
 
@@ -223,15 +213,13 @@ For Sara Alqahtani, `sara.q@moh.gov.sa`, the context words are `sara`, `alqahtan
 | `orbit maple quiet river jaadah` | `orbitmaplequietriverjaadah` | no | accepted |
 | `2026-2026-2026-20` | (none) | no | accepted by this rule |
 
-### Common Passwords
+### Common passwords
 
 `common_passwords.txt` holds the entries of 15 to 64 characters from the UK National Cyber Security Centre's list of the 100,000 most used passwords, built with Troy Hunt's Have I Been Pwned (2019), lowercased and without duplicates: **329 entries**. With the 15-character minimum, every one of the 100,000 is refused: 99,509 by length and the rest by the list. NIST notes that very large lists add little.
 
 The copy comes from SecLists (`Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt`, https://github.com/danielmiessler/SecLists), MIT License, Copyright (c) 2018 Daniel Miessler. The file's header repeats this.
 
----
-
-## Password Storage
+## Password storage
 
 Passwords are never stored. `hash_password()` stores an **Argon2id** hash made by the `argon2-cffi` package with the OWASP minimum settings:
 
@@ -248,8 +236,6 @@ $argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>
 ```
 
 The same password hashed twice gives two different strings, so a copy of the database does not show who shares a password. `verify_password(stored, password)` returns `True` or `False`, including for a damaged stored string.
-
----
 
 ## Login
 
@@ -274,7 +260,7 @@ A deactivated account is told so **only after the correct password**. The real e
 | Sara, correct password | Your account is deactivated. Contact the administrator. |
 | Anyone, wrong password | Email or password is incorrect. |
 
-### Too Many Wrong Passwords
+### Too many wrong passwords
 
 NIST requires limiting failed attempts, to no more than 100 in a row. In Jaadah, **5 wrong passwords in a row for one email pause login with that email for 30 minutes**. During the pause even the correct password is refused; a correct password afterwards sets the count back to 0. The values are Jaadah's choice within the NIST limit.
 
@@ -298,8 +284,6 @@ For Sara's account:
 A count is **forgotten after 30 minutes without a wrong password** (once any pause is over). This applies to every email alike, and stops someone from filling the database by typing many made-up emails: the old rows are deleted before each new wrong password is counted, and when the server starts.
 
 This allows at most 240 guesses a day on one email. A stranger who knows an email can delay that engineer by 30 minutes, but cannot lock them out until an administrator acts.
-
----
 
 ## Sessions
 
@@ -347,8 +331,6 @@ The cookie is HttpOnly, so only the server can remove it. If the server cannot b
 
 Sessions are removed at once when an account is deleted (the database deletes them with the account) and stop working at once when an account is not active.
 
----
-
 ## API
 
 ### `GET /health`
@@ -381,11 +363,11 @@ Errors are `{"detail": "<message>"}` with `401`, `403` or `429`, as listed under
 
 The logged-in user, in the same shape as the login response, or `401` `{"detail": "Log in to continue."}`.
 
-### Administrator Endpoints
+### Administrator endpoints
 
 Without a session these answer `401` `{"detail": "Log in to continue."}`; for an engineer, `403` `{"detail": "Only administrators can do this."}`.
 
-#### `GET /admin/engineers`
+**`GET /admin/engineers`**
 
 ```json
 {"engineers": [
@@ -396,7 +378,7 @@ Without a session these answer `401` `{"detail": "Log in to continue."}`; for an
 
 Ordered by name, ignoring capital letters. `created_at` is in UTC.
 
-#### `POST /admin/engineers`
+**`POST /admin/engineers`**
 
 Request:
 
@@ -418,19 +400,19 @@ Response `201`: the new engineer, in the shape above. A refused field answers `4
 
 A refused password is never hashed.
 
-#### `POST /admin/engineers/{id}/status`
+**`POST /admin/engineers/{id}/status`**
 
 Request: `{"status": "inactive"}` or `{"status": "active"}`. Response `200`: the engineer, with the new status. Making an account inactive ends all its sessions. An unknown id, or an administrator's, answers `404` `{"detail": "This account no longer exists."}`; any other status answers `422`.
 
-#### `POST /admin/engineers/{id}/password`
+**`POST /admin/engineers/{id}/password`**
 
 Request: `{"password": "silver harbor quiet lamp"}`. Response `200`: the engineer (never the password). The engineer's sessions end and any login pause on their email is cleared. A refused password answers `400` `{"detail": {"field": "password", "message": "…"}}`; an unknown id, or an administrator's, answers `404` `{"detail": "This account no longer exists."}`.
 
-#### `DELETE /admin/engineers/{id}`
+**`DELETE /admin/engineers/{id}`**
 
 Response `204` with no body. The account and all its sessions are deleted. An unknown id (including one already deleted), or an administrator's, answers `404` `{"detail": "This account no longer exists."}`.
 
-#### `GET /admin/passphrase`
+**`GET /admin/passphrase`**
 
 ```json
 {"passphrase": "lantern-orbit-maple-quiet-river"}
@@ -441,8 +423,6 @@ A new one on every request.
 The password hash is never sent by any endpoint.
 
 Every answer from the accounts server, errors included, carries `Cache-Control: no-store`, so the browser never keeps a copy of account data: a generated password, the engineer list, or who is logged in.
-
----
 
 ## Storage
 
@@ -479,39 +459,33 @@ Every answer from the accounts server, errors included, carries `Cache-Control: 
 
 Times are stored in UTC: they are only compared, never shown. A session started at 09:00 Riyadh time is stored as 06:00 UTC.
 
----
-
-## Security Limits
+## Security limits
 
 - **HTTPS.** The local website runs on `http://localhost`, so the cookie is sent without the `Secure` flag. NFR-03 requires HTTPS when Jaadah is reached over a network; start the accounts server with `JAADAH_SECURE_COOKIE=true` there.
 - **Traffic servers.** Only the website checks the role; the traffic servers answer without a session.
 - **Passwords set by an administrator.** The administrator knows an engineer's password when handing it over, and engineers cannot change their own password.
 
----
-
 ## Testing
 
-```bash
+```powershell
 python -m pytest backend/accounts
 ```
 
-191 tests, all with artificial accounts and temporary databases:
+192 tests, all with artificial accounts and temporary databases:
 
 | File | Tests | Covers |
 |---|---|---|
 | `test_passwords.py` | 25 | length limits and code points, NFC, the common-password list (whole password, any case), the name, email and "jaadah" rule, Argon2id settings, salts, wrong and damaged hashes |
 | `test_storage.py` | 34 | accounts (random ids, lowercase unique emails, roles), the pause per email with and without an account, forgetting old counts, made-up emails not piling up, sessions (SHA-256 only, 8 hours, 30 minutes idle, logout, inactive and deleted accounts) |
 | `test_server.py` | 40 | login for both roles, cookie settings and `JAADAH_SECURE_COOKIE`, the same answers and one password check per attempt for real and unknown emails (also over 6 attempts and while paused), input length limits, the deactivated message only with the right password, the 30-minute pause, logging in again, logout, both session limits, the hash never sent, `Cache-Control: no-store` on every answer |
-| `test_admin.py` | 73 | administrators only (401 and 403 on every admin endpoint), the list (fields, empty, no administrators, order by name ignoring case, inactive status), creating an engineer (role, Argon2id hash, appears in the list, can log in, trimmed and lowercased, every refused field and its message, duplicate emails including an administrator's, refused passwords never hashed), the word list's SHA-256, passphrase shape, strength and length; deactivating (status, sessions ended at once, login refused, other engineers and the admin unaffected), reactivating (can log in again), unknown and administrator ids (404), invalid statuses, engineers refused; changing a password (new one works, old one refused, new Argon2id hash, never sent back, sessions ended, login pause cleared, other engineers and the status unaffected, every refused password with its message and never hashed, the name rule using that engineer's name, unknown and administrator ids, engineers refused); deleting (removed from the list, cannot log in, sessions ended, the email reusable, a second delete 404, other engineers unaffected, administrators cannot be deleted, engineers refused); `Cache-Control: no-store` on every admin answer, refusals included |
+| `test_admin.py` | 74 | administrators only (401 and 403 on every admin endpoint), the list (fields, empty, no administrators, order by name ignoring case, inactive status), creating an engineer (role, Argon2id hash, appears in the list, can log in, trimmed and lowercased, every refused field and its message, duplicate emails including an administrator's, refused passwords never hashed), the word list's SHA-256, passphrase shape, strength and length; deactivating (status, sessions ended at once, login refused, other engineers and the admin unaffected), reactivating (can log in again), unknown and administrator ids (404), invalid statuses, engineers refused; changing a password (new one works, old one refused, new Argon2id hash, never sent back, sessions ended, login pause cleared, other engineers and the status unaffected, every refused password with its message and never hashed, the name rule using that engineer's name, unknown and administrator ids, engineers refused); deleting (removed from the list, cannot log in, sessions ended, the email reusable, a second delete 404, other engineers unaffected, administrators cannot be deleted, engineers refused); `Cache-Control: no-store` on every admin answer, refusals included |
 | `test_create_admin.py` | 19 | creating an administrator who can then log in, refused passwords, names, emails and duplicates, running as a module; with `--engineer-email`, both accounts with the same password and their own salts, both able to log in, different emails required, nothing created if either email is taken, the engineer email in the password rule |
 
 For the website, `npm run lint` and `npm run build` in `frontend/`.
 
----
-
 ## Sources
 
-- NIST SP 800-63B-4, *Digital Identity Guidelines: Authentication and Authenticator Management* (2025), https://doi.org/10.6028/NIST.SP.800-63B-4: password length, no composition rules, blocklist and whole-password comparison, NFC normalisation, limits on failed attempts, reauthentication and inactivity timeouts.
+- NIST SP 800-63B-4, *Digital Identity Guidelines: Authentication and Authenticator Management* (2025), https://doi.org/10.6028/NIST.SP.800-63B-4: password length, no composition rules, blocklist and whole-password comparison, NFC normalization, limits on failed attempts, reauthentication and inactivity timeouts.
 - OWASP Password Storage Cheat Sheet, https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html: Argon2id and its minimum settings.
 - OWASP Session Management Cheat Sheet, https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html: idle timeout ranges.
 - UK National Cyber Security Centre, list of the 100,000 most used passwords (2019), with Have I Been Pwned; copy from SecLists, MIT License.
