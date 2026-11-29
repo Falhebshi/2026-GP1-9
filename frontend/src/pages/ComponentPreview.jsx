@@ -655,7 +655,7 @@ function ComponentPreview() {
           />
           <KpiTile
             layout="stacked"
-            label="Peak congestion window"
+            label="Peak delay window"
             value="17:15"
             unit="–17:30"
             detail="Highest avg control delay, weekdays"

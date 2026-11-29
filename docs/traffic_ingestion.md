@@ -1,165 +1,54 @@
-# Traffic Ingestion
+# Traffic ingestion
 
-## Overview
+The ingestion layer retrieves traffic observations from an external traffic source and converts them into Jaadah's canonical `TrafficObservation` model. It is the boundary between source-specific data formats and the rest of Jaadah: downstream components never depend on a provider's field names, response structure or implementation details.
 
-Jaadah's traffic-ingestion layer retrieves traffic observations from an external traffic-data source and converts them into Jaadah's canonical `TrafficObservation` model.
+It supports two sources:
 
-The ingestion layer forms the boundary between source-specific data formats and the rest of the Jaadah application. Its purpose is to ensure that downstream components do not depend directly on the field names, response structure, or implementation details of a particular traffic-data provider.
-
-The implementation supports two sources:
-
-- the RCRC traffic feed, Jaadah's main source, which plays back RCRC reports for the study intersection (site 1444) as a live feed (see [RCRC Source](#rcrc-source));
-- Jaadah's standalone synthetic traffic source, read over HTTP, for development and testing.
-
-The ingestion flow is:
+- the [RCRC traffic feed](rcrc_traffic_feed.md), Jaadah's main source, which replays RCRC reports for the study intersection, site 1444, as a live feed;
+- the [synthetic traffic source](synthetic_traffic_source.md), read over HTTP, for development and testing.
 
 ```text
-Traffic-data source
-        |
-        v
-HTTP client
-        |
-        v
-Raw source records
-        |
-        v
-Source adapter
-        |
-        v
-Canonical TrafficObservation
-        |
-        v
-Downstream mapping and simulation pipeline
+traffic source  --HTTP-->  client  -->  raw source records  -->  source adapter  -->  TrafficObservation  -->  mapping and demand transformation
 ```
 
-The ingestion layer does not perform detector-to-movement mapping, SUMO route mapping, simulation-demand generation, or traffic simulation.
+Ingestion does no detector-to-movement mapping, SUMO route mapping, demand generation or simulation. A `TrafficObservation` records what the source supplied; it holds no Jaadah movement IDs, intersection mappings or SUMO edge, lane or route IDs. Those belong to the later mapping and [demand transformation](traffic_demand_transformation.md) stages, so the source's observation stays separate from what Jaadah derives from it.
 
----
+## How to run it
 
-## Package Structure
+Ingestion runs inside the simulation scripts, such as `run_baseline.py`; it has no command of its own. The tests:
 
-The implementation is located under:
-
-```text
-backend/
-└── ingestion/
-    ├── __init__.py
-    ├── adapter.py
-    ├── client.py
-    └── service.py
+```powershell
+python -m pytest -v tests/test_ingestion_adapter.py tests/test_ingestion_client.py tests/test_ingestion_service.py tests/test_ingestion_integration.py tests/test_rcrc_ingestion.py
 ```
 
-Tests are located under:
+They cover:
 
-```text
-tests/
-├── test_ingestion_adapter.py
-├── test_ingestion_client.py
-├── test_ingestion_service.py
-├── test_ingestion_integration.py
-└── test_rcrc_ingestion.py          RCRC client, adapter, and replay source to ingestion
-```
+- adapting valid records, deterministic observation IDs, required fields, 15-minute boundaries and vehicle-count validation;
+- building HTTP requests, passing on HTTP and connection errors, and checking the response envelope;
+- partial rejection of malformed records, records that are not objects, and all-valid batches;
+- the RCRC client, the RCRC adapter, and ingestion through the real RCRC traffic feed.
 
-Each module has a separate responsibility:
+**End-to-end.** `test_ingestion_integration.py` runs the synthetic generator, producer, SQLite storage, FastAPI application, HTTP client, adapter and ingestion service together, with artificial profiles, an isolated test database and the application's in-process test client, so no private files or running server are needed. A request covering two 15-minute intervals across all 16 synthetic detectors must give 32 received, 32 accepted and 0 rejected. The tests cross the Thursday/Friday, Friday/Saturday and Saturday/Sunday midnights: records ending at midnight keep the previous traffic day's level, and the following `00:15` records use the new day type. Adaptation keeps both timestamps, the vehicle counts, and the `SLP` descriptions on detectors 13 and 14 and `BYP` on detectors 15 and 16. Ingesting again returns the same observation IDs without adding rows to the source database. Ingestion does not interpret the description suffixes as movements or SUMO mappings; it keeps the provider's description for later stages.
+
+## How it works
+
+The package has three parts, so HTTP communication, reading a source's format and batch processing stay independent:
 
 | Module | Responsibility |
 |---|---|
-| `client.py` | Communicates with the traffic-data source over HTTP |
-| `adapter.py` | Converts one source-specific record into a canonical `TrafficObservation` |
-| `service.py` | Coordinates batch retrieval and adaptation and reports rejected records |
+| `client.py` | Talks to the traffic source over HTTP and checks the response envelope |
+| `adapter.py` | Converts one source record into a canonical `TrafficObservation` |
+| `service.py` | Fetches a batch, adapts each record, and reports the rejected ones |
 
-This separation keeps HTTP communication, source-format interpretation, and batch-processing logic independent.
+### Synthetic source
 
----
-
-## Role in the Jaadah Data Pipeline
-
-The ingestion layer sits between the external traffic source and Jaadah's canonical data model.
-
-```text
-Synthetic traffic source
-        |
-        | HTTP
-        v
-Traffic ingestion
-        |
-        v
-TrafficObservation
-        |
-        v
-Detector and movement mapping
-        |
-        v
-SimulationDemand
-        |
-        v
-SUMO demand generation
-```
-
-A `TrafficObservation` represents what the traffic-data source actually supplied.
-
-It intentionally does not contain:
-
-- Jaadah movement IDs;
-- Jaadah-derived intersection mappings;
-- SUMO edge IDs;
-- SUMO lane IDs;
-- SUMO route IDs.
-
-Those relationships belong to later mapping and demand-transformation stages.
-
-This preserves the distinction between source observations and information later derived by Jaadah.
-
----
-
-## Synthetic Traffic Client
-
-The HTTP client is implemented in:
-
-```text
-backend/ingestion/client.py
-```
-
-`SyntheticTrafficClient` communicates with the standalone synthetic traffic source through its HTTP API.
-
-The client accepts a source base URL and an optional request timeout.
-
-For example:
+**Client.** `SyntheticTrafficClient` takes the source's base URL and an optional timeout, 5 s by default:
 
 ```python
-client = SyntheticTrafficClient(
-    base_url="http://127.0.0.1:8000",
-    timeout_s=5.0,
-)
+client = SyntheticTrafficClient(base_url="http://127.0.0.1:8000", timeout_s=5.0)
 ```
 
-The client retrieves traffic observations through:
-
-```text
-GET /observations
-```
-
-using `start` and `end` query parameters.
-
-For example:
-
-```text
-/observations
-    ?start=2026-10-15T20:00:00+03:00
-    &end=2026-10-15T20:30:00+03:00
-```
-
-The supplied Python datetimes are serialized using ISO 8601.
-
-The client is intentionally limited to HTTP communication and response-envelope validation. It does not convert individual source records into Jaadah models.
-
----
-
-## Source Response Validation
-
-The synthetic source response must contain an `observations` list.
-
-A valid response has the general structure:
+`fetch_observations(start, end)` calls `GET /observations` with `start` and `end` as ISO 8601 datetimes, for example `/observations?start=2026-10-15T20:00:00+03:00&end=2026-10-15T20:30:00+03:00`. `fetch_latest_available_timestamp()` reads how far the source has delivered from `/health`. The response must contain an `observations` list:
 
 ```json
 {
@@ -176,29 +65,11 @@ A valid response has the general structure:
 }
 ```
 
-The client verifies that the `observations` field exists and contains a list.
+The client checks only that the list exists. Checking each record is the adapter's job.
 
-It does not validate every record inside that list. Record-level validation belongs to the adapter and ingestion service.
+**Adapter.** `adapt_synthetic_record` maps the source's fields to the canonical ones:
 
-HTTP failures are not hidden. If the source returns an unsuccessful HTTP status, the corresponding HTTP exception is raised.
-
-Similarly, connection failures propagate to the caller rather than being interpreted as a successful request containing no traffic observations.
-
----
-
-## Synthetic Record Adapter
-
-The source adapter is implemented in:
-
-```text
-backend/ingestion/adapter.py
-```
-
-The adapter converts one synthetic-source record into a canonical Jaadah `TrafficObservation`.
-
-The current synthetic source provides the following required fields:
-
-| Source field | Canonical representation |
+| Source field | Canonical field |
 |---|---|
 | `Site ID` | `site_id` |
 | `detector_id` | `detector_id` |
@@ -206,118 +77,76 @@ The current synthetic source provides the following required fields:
 | `volume` | `vehicle_count` |
 | `description` | `description` |
 
-The adapter removes source-specific field naming from downstream processing.
+`Date  & Time` is the **end** of a 15-minute interval, so the adapter sets the interval start 15 minutes earlier: `2026-10-15T20:15:00+03:00` becomes `interval_start = 20:00` and `interval_end = 20:15`. A timestamp off a 15-minute boundary, such as `20:17`, is rejected.
 
-For example:
+### RCRC source
 
-```text
-"Site ID"
-```
-
-becomes:
+RCRC delivers reports as files, so the [RCRC traffic feed](rcrc_traffic_feed.md) replays them: a separate service with the same kind of API as the synthetic source, releasing one 15-minute interval at a time as its clock advances. Jaadah pulls from it exactly as it would from a live RCRC feed, which would replace only the feed; the client, adapter and everything after them stay the same.
 
 ```text
-site_id
+private RCRC report (CSV)  -->  RCRC traffic feed  --HTTP /health, /observations-->  RcrcReplayClient  -->  RCRC adapter  -->  IngestionResult
 ```
 
-and:
+**Client.** `RcrcReplayClient` in `backend/ingestion/client.py` has:
 
-```text
-"volume"
-```
+- `fetch_observations(start, end)`, which returns an `RcrcBatch`: the rows as RCRC wrote them and the `site_id` of the response, because RCRC rows do not name their site;
+- `fetch_latest_available_timestamp()`, which reads `/health`. An interval ending at or before this time that has no rows is **missing data**, not data still to come; the demand transformation uses this to fill the newest interval during an outage, as [Traffic demand transformation](traffic_demand_transformation.md#site-wide-outages) describes;
+- `fetch_data_window()`, the start and end of the data the feed holds, which do not move with its clock, so a window outside them will never be delivered;
+- `fetch_source_clock()`, the feed's own "now", `replay_time`, which the live loop uses for the page's clock.
 
-becomes:
+A response without an `observations` list or a `site_id`, an HTTP error or a connection failure is raised, never turned into an empty batch.
 
-```text
-vehicle_count
-```
+**Converting a row.** `ingest_rcrc_observations(client, start, end)` in `backend/ingestion/service.py` adapts every row with `adapt_rcrc_record` in `backend/ingestion/adapter.py` and returns the same `IngestionResult` as the synthetic ingestion.
 
-Once adaptation is complete, downstream Jaadah components consume the canonical model rather than the original source representation.
+| RCRC field | Canonical field |
+|---|---|
+| `site_id` of the response | `site_id` |
+| `Detector ID : Description` before the colon | `detector_id` |
+| `Detector ID : Description` after the colon | `description` |
+| `Time Stamp` | `interval_end` |
+| `Volume (Vehicles)` | `vehicle_count` |
+| `Occupancy (Seconds)` | `occupancy_s` |
+| `Occupancy (Percent)` | `occupancy_percent` |
 
----
+Detector IDs are kept exactly as RCRC sends them, such as `144409`. A `TrafficObservation` records what the source supplied and is never rewritten; Jaadah's own names are the lanes and movements the mapping links each detector to. The RCRC export format is **not** the format of the site 1028 sample that the synthetic source imitates, with `Site ID`, `Date  & Time` and `volume`, so the two sources have separate adapters.
 
-## Observation Intervals
+**Time stamps.** RCRC time stamps have no timezone. They are read as Riyadh time, UTC+03:00, and as the **end** of the 15-minute interval, the convention used in the [RCRC sample analysis](rcrc_sample_analysis.md). A `00:00` time stamp therefore closes the previous day's last interval. The report does not state this convention, and the first site 1444 report has a record at both its start, `Jul 13 00:00`, and its end, `Oct 13 00:00`, one interval more than the period holds. **It should be confirmed with RCRC.** If RCRC uses interval starts, only `parse_rcrc_interval_end()` and the interval-start calculation in `adapt_rcrc_record()` change.
 
-The synthetic traffic source currently represents traffic using 15-minute intervals.
+**Row validation.** A row is rejected, and reported in `IngestionResult.errors` without stopping the batch, when:
 
-Its `Date  & Time` field represents the end of the physical traffic interval.
+- a field is missing, or the row is not an object;
+- the detector value is not `<numeric ID>: <description>`;
+- the time stamp does not look like `Jul 13, 2026 00:15:00` or is not on a 15-minute boundary;
+- the volume is not a non-negative whole number;
+- an occupancy value is present but not a non-negative finite number, the occupied seconds are longer than the interval, or the percentage is above 100.
 
-For example:
+A row with a valid volume but invalid occupancy is rejected as a whole, because a damaged occupancy value suggests the row itself is damaged. Blank occupancy values are allowed and stored as `None`. A volume of zero is a valid count.
 
-```text
-Source timestamp:
-2026-10-15T20:15:00+03:00
-```
+**Detectors.** All 12 site 1444 detectors are stop-bar detectors, `STB`. Their descriptions read `<phase>-<travel direction>-<lane>-<turns>-STB-<ring/phase>`: `P4-EB-L2-TL-STB-RP4`, for example, is phase 4, eastbound, lane 2, left and through. Lanes are numbered from the median, as in Jaadah, which RCRC's numbering of the westbound approach confirms. The report has no detectors on the right-turn slips or the south bypass, as [Network mapping](network_mapping.md#rcrc-site-1444-detectors) describes.
 
-is standardized as:
+### Occupancy
 
-```text
-interval_start = 2026-10-15T20:00:00+03:00
-interval_end   = 2026-10-15T20:15:00+03:00
-```
+A loop detector reports, for each interval, how many vehicles passed over it, the volume, and how long a vehicle was over it, the occupancy. An interval is 15 × 60 = 900 seconds, so occupancy is between 0 and 900 seconds, or 0–100 %. The percentage is the seconds divided by 900, rounded.
 
-The adapter reconstructs the interval start by subtracting 15 minutes from the source timestamp.
+Occupancy is stored on `TrafficObservation` as an optional field, because the synthetic source has none. The demand transformation does not use it; it uses volume only. It is kept for:
 
-Synthetic timestamps must also fall exactly on a 15-minute boundary.
+- calibration, by comparing it with occupancy from SUMO detectors placed at the same stop bars;
+- recognizing oversaturation, when volume levels off while occupancy keeps rising, so the counts understate demand;
+- anomaly detection and detector fault checks.
 
-Valid examples include:
+These are stop-bar detectors, so occupancy also rises with red time and changes with the signal plan. It should be compared within the same timing plan and time of day, and it is not a user-facing KPI.
 
-```text
-20:00
-20:15
-20:30
-20:45
-```
+### Observation IDs
 
-A timestamp such as:
-
-```text
-20:17
-```
-
-is rejected.
-
-The canonical `TrafficObservation` model separately enforces timezone requirements and requires standardized traffic timestamps to use Riyadh time (`UTC+03:00`).
-
----
-
-## Stable Observation IDs
-
-Each accepted source record receives a deterministic observation identifier.
-
-The current format is:
+Each accepted record gets a deterministic ID, so ingesting the same observation again gives the same ID:
 
 ```text
 OBS_<SOURCE>_<SITE>_<DETECTOR>_<INTERVAL_END>
+OBS_SYN_9_1_20261015T2015               synthetic source, site 9, detector 1, interval ending 20:15
+OBS_RCRC_1444_144409_20260713T0015      RCRC, site 1444, detector 144409, interval ending 00:15
 ```
 
-For example:
-
-```text
-OBS_SYN_9_1_20261015T2015
-```
-
-This identifies:
-
-```text
-OBS             Jaadah traffic observation
-SYN             synthetic source
-9               external site identifier
-1               external detector identifier
-20261015T2015   interval-end timestamp
-```
-
-The identifier is deterministic rather than randomly generated.
-
-Ingesting the same source observation again therefore produces the same observation ID, which supports traceability and reproducibility.
-
----
-
-## Canonical TrafficObservation
-
-After adaptation, a source record is represented using Jaadah's canonical `TrafficObservation`.
-
-An example observation is:
+A synthetic observation then reads:
 
 ```text
 observation_id      = OBS_SYN_9_1_20261015T2015
@@ -332,461 +161,52 @@ average_speed_kmh   = null
 travel_time_s       = null
 ```
 
-`average_speed_kmh` and `travel_time_s` remain `None` because the current synthetic traffic source does not provide these measurements.
+`average_speed_kmh` and `travel_time_s` are `None` because neither source measures them. Ingestion never invents a measurement.
 
-The ingestion layer does not invent unavailable traffic measurements.
+### Validation
 
----
+The adapter checks what is specific to its source: the record is an object; the required fields exist; the identifiers are not null; the description is not null or empty; the timestamp is valid and on a 15-minute boundary. The canonical `TrafficObservation` checks what holds for every source: identifiers are not empty; timestamps carry a timezone and are in Riyadh time; `interval_end` is later than `interval_start`; `vehicle_count` is a non-negative integer, and a boolean is never read as a count. Keeping the two apart means no adapter repeats Jaadah's own checks.
 
-## Validation Responsibilities
+### Batches, partial rejection and errors
 
-Validation is intentionally divided between the source adapter and the canonical model.
+`ingest_synthetic_observations` and `ingest_rcrc_observations` fetch a batch, adapt each record on its own, and return an `IngestionResult` with the accepted `observations` and the `errors`, plus `received_count`, `accepted_count` and `rejected_count`.
 
-The adapter validates source-specific requirements, including:
+**One bad record does not discard the batch.** If a source returns three records and the second has an invalid count, the result is 3 received, 2 accepted and 1 rejected: the two valid observations are kept and the invalid one is reported. Each rejected record gives an `IngestionError` with, where available, its record number in the batch, the error message, and the source's site ID, detector ID and timestamp. For a record that is not even an object, those identifying fields are `None`, so a malformed record can be reported without having to match the expected structure.
 
-- the source record must be an object;
-- required synthetic-source fields must exist;
-- required source identifiers must not be null;
-- the source description must not be null or empty;
-- the source timestamp must be a valid ISO datetime;
-- the timestamp must align with a 15-minute boundary.
+**A failed source fails the ingestion.** A record failure, such as a negative count, a missing field, an invalid timestamp or a blank description, rejects that record and the rest continue. A source failure, such as a connection failure, an HTTP server error or an invalid response envelope, stops the ingestion and passes the error on. An outage is therefore never read as a valid period with zero traffic.
 
-The canonical `TrafficObservation` model validates Jaadah-wide requirements, including:
-
-- required identifiers must not be empty;
-- timestamps must contain timezone information;
-- timestamps must use Riyadh time;
-- `interval_end` must be later than `interval_start`;
-- `vehicle_count` must be a non-negative integer;
-- boolean values must not be interpreted as vehicle counts.
-
-Keeping these responsibilities separate avoids duplicating generic Jaadah validation logic inside each source adapter.
-
----
-
-## Batch Ingestion Service
-
-The ingestion service is implemented in:
-
-```text
-backend/ingestion/service.py
-```
-
-The service coordinates the HTTP client and source adapter.
-
-Its workflow is:
-
-```text
-1. Fetch source observations
-2. Process each source record independently
-3. Adapt valid records into TrafficObservation objects
-4. Record information about invalid records
-5. Return accepted observations and rejected-record details
-```
-
-The service returns an `IngestionResult` containing:
-
-```text
-observations
-errors
-```
-
-It also provides the following derived counts:
-
-```text
-received_count
-accepted_count
-rejected_count
-```
-
-The received count is the total number of records returned by the traffic source.
-
-Accepted records become canonical `TrafficObservation` objects.
-
-Rejected records are represented by `IngestionError` objects.
-
----
-
-## Partial Rejection
-
-Jaadah uses partial rejection for malformed individual source records.
-
-For example, if the source returns:
-
-```text
-Record 1   valid
-Record 2   invalid vehicle count
-Record 3   valid
-```
-
-the ingestion result becomes:
-
-```text
-received = 3
-accepted = 2
-rejected = 1
-```
-
-The two valid observations are retained.
-
-The invalid record is reported separately rather than causing the entire batch to be discarded.
-
-This prevents one malformed source record from making all otherwise valid traffic observations unavailable.
-
----
-
-## Ingestion Errors
-
-Each rejected record produces an `IngestionError`.
-
-Where available, the error records:
-
-- the record number within the fetched batch;
-- the validation error message;
-- the source site ID;
-- the source detector ID;
-- the source timestamp.
-
-For example:
-
-```text
-record_number    = 2
-site_id          = 9
-detector_id      = 2
-source_timestamp = 2026-10-15T20:15:00+03:00
-message          = validation error ...
-```
-
-If the source item is not a valid object, unavailable identifying fields remain `None`.
-
-This allows malformed records to be reported without requiring the malformed record itself to satisfy the expected source structure.
-
----
-
-## Record Failure vs. Source Failure
-
-Jaadah distinguishes between an invalid individual record and failure of the traffic-data source itself.
-
-### Individual Record Failure
-
-Examples include:
-
-```text
-negative vehicle count
-missing required source field
-invalid timestamp
-blank description
-```
-
-The behavior is:
-
-```text
-Reject the invalid record
-Continue processing the remaining records
-Report the error in IngestionResult
-```
-
-### Source-Level Failure
-
-Examples include:
-
-```text
-connection failure
-HTTP server error
-invalid response envelope
-```
-
-The behavior is:
-
-```text
-Fail the ingestion operation
-Propagate the source/client error
-```
-
-A traffic-data provider failure is therefore not silently converted into an empty successful ingestion result.
-
-This prevents an outage from being interpreted as a valid period containing zero observed traffic.
-
----
-
-## Separation from SUMO
-
-The ingestion package has no dependency on the SUMO network model.
-
-It does not know:
-
-```text
-SUMO edge IDs
-SUMO lane IDs
-SUMO route IDs
-traffic-light link indices
-vehicle insertion logic
-```
-
-Likewise, the synthetic traffic source does not need to know how its external detectors map onto the SUMO network.
-
-The intended relationship is:
-
-```text
-External detector
-        |
-        v
-TrafficObservation
-        |
-        v
-Jaadah detector/movement mapping
-        |
-        v
-SimulationDemand
-        |
-        v
-SUMO-specific demand representation
-```
-
-This separation allows the external traffic-data representation and the SUMO simulation model to evolve independently.
-
----
-
-## Dependencies
-
-HTTP communication uses:
-
-```text
-httpx2
-```
-
-The ingestion implementation is currently synchronous.
-
-This is sufficient for the current proof-of-concept workflow, where traffic observations are retrieved in relatively small batches rather than through high-frequency concurrent polling.
-
-The communication layer can later be extended if asynchronous or persistent HTTP communication becomes necessary.
-
----
-
-## Testing
-
-The ingestion implementation has dedicated tests for each layer.
-
-Run all ingestion tests with:
-
-```bash
-python -m pytest -v \
-  tests/test_ingestion_adapter.py \
-  tests/test_ingestion_client.py \
-  tests/test_ingestion_service.py \
-  tests/test_ingestion_integration.py
-```
-
-The tests cover:
-
-- valid source-record adaptation;
-- deterministic observation IDs;
-- required-field validation;
-- timestamp-boundary validation;
-- canonical vehicle-count validation;
-- HTTP request construction;
-- HTTP error propagation;
-- source response-envelope validation;
-- partial rejection of malformed source records;
-- handling of non-object records;
-- successful all-valid batches;
-- propagation of source connectivity failures.
-
-The ingestion tests are also included in the full Jaadah project test suite.
-
----
-
-## End-to-End Validation
-
-The integration tests exercise the synthetic generator, producer, SQLite
-storage, FastAPI application, HTTP client, adapter, and ingestion service
-together. They use artificial profiles and an isolated test database, with
-HTTP requests routed through the application's in-process test client.
-Private reference files and a running server are not required.
-
-A request covering two 15-minute intervals across all 16 detector streams
-must produce:
-
-```text
-Received: 32
-Accepted: 32
-Rejected: 0
-```
-
-The tests cross Thursday/Friday, Friday/Saturday, and Saturday/Sunday midnight
-boundaries. Midnight-ending records retain the preceding traffic day's
-expected level; the following `00:15` records use the new day type. Adaptation
-preserves both timestamps, vehicle counts, and the `SLP` descriptions on
-detectors 13/14 and `BYP` descriptions on detectors 15/16. Repeated ingestion
-returns the same observation IDs without adding source database rows.
-
-This branch includes the revised synthetic source from PR #12, which consumes
-PR #11's methodology-version-2 profiles. Ingestion does not read or recompute
-those profiles and does not interpret the description suffixes as movement
-or SUMO mappings; it preserves the provider description for downstream use.
-
-This validates the complete local development path:
-
-```text
-Synthetic generator
-        |
-        v
-Synthetic SQLite storage
-        |
-        v
-FastAPI /observations
-        |
-        v
-SyntheticTrafficClient
-        |
-        v
-Source adapter
-        |
-        v
-TrafficObservation
-        |
-        v
-IngestionResult
-```
-
----
-
-## RCRC Source
-
-### A Live Feed, Replayed
-
-Jaadah is a digital twin: traffic data arrives continuously and is simulated as it comes in. RCRC delivers reports as files, so the RCRC data is played back by the **RCRC replay source** (`traffic_source/rcrc_replay/`, see [RCRC replay source](rcrc_replay_source.md)), a separate service with the same kind of API as the synthetic source. It releases one 15-minute interval at a time as its clock advances. Jaadah pulls from it exactly as it would from a live RCRC feed:
-
-```text
-Private RCRC report (CSV)
-        |
-        v
-RCRC replay source        releases intervals over time, serves rows as RCRC wrote them
-        |
-        | HTTP: /health, /observations
-        v
-RcrcReplayClient
-        |
-        v
-RCRC adapter              RCRC row -> TrafficObservation
-        |
-        v
-IngestionResult
-```
-
-A live RCRC feed would replace only the replay source. The client, adapter and everything after them stay the same.
-
-### Client
-
-`RcrcReplayClient` (`backend/ingestion/client.py`) has the same two calls as `SyntheticTrafficClient`:
-
-- `fetch_observations(start, end)` returns an `RcrcBatch`: the rows as RCRC wrote them and the `site_id` of the response, because RCRC rows do not name their site;
-- `fetch_latest_available_timestamp()` reads `/health`. An interval ending at or before this time that has no rows is **missing data**, not data still to come. The demand transformation uses this to fill the newest interval during an outage (see [Traffic demand transformation](traffic_demand_transformation.md#site-wide-outages)).
-
-A response without an `observations` list or a `site_id`, an HTTP error or a connection failure is raised, never turned into an empty batch.
-
-### Converting a Row
-
-`ingest_rcrc_observations(client, start, end)` (`backend/ingestion/service.py`) adapts every row with `adapt_rcrc_record` (`backend/ingestion/adapter.py`) and returns the same `IngestionResult` as the synthetic ingestion.
-
-| RCRC field | Canonical representation |
-|---|---|
-| `site_id` of the response | `site_id` |
-| `Detector ID : Description` before the colon | `detector_id` |
-| `Detector ID : Description` after the colon | `description` |
-| `Time Stamp` | `interval_end` |
-| `Volume (Vehicles)` | `vehicle_count` |
-| `Occupancy (Seconds)` | `occupancy_s` |
-| `Occupancy (Percent)` | `occupancy_percent` |
-
-Detector IDs are kept exactly as RCRC sends them (`144409`, ...). A `TrafficObservation` records what the source supplied and is never rewritten; Jaadah's own names are the lanes and movements the mapping links each detector to. Observation IDs use the `RCRC` code: `OBS_RCRC_1444_144409_20260713T0015`.
-
-The RCRC export format is **not** the format of the site 1028 sample that the synthetic source imitates (`Site ID`, `Date  & Time`, `volume`), so the two sources have separate adapters.
-
-### Time Stamps
-
-RCRC time stamps have no timezone. They are read as Riyadh time (UTC+03:00) and as the **end** of the 15-minute interval, the convention used in the [RCRC sample analysis](rcrc_sample_analysis.md). A `00:00` time stamp therefore closes the previous day's last interval.
-
-This convention is not stated in the report, and the first site 1444 report has a record at both its start (`Jul 13 00:00`) and its end (`Oct 13 00:00`), one interval more than the period holds. **It should be confirmed with RCRC.** If RCRC uses interval starts, only `parse_rcrc_interval_end()` and the interval-start calculation in `adapt_rcrc_record()` change.
-
-### Row Validation
-
-A row is rejected, and reported in `IngestionResult.errors` without stopping the batch, when:
-
-- a field is missing, or the row is not an object;
-- the detector value is not `<numeric ID>: <description>`;
-- the time stamp does not look like `Jul 13, 2026 00:15:00` or is not on a 15-minute boundary;
-- the volume is not a non-negative whole number;
-- an occupancy value is present but not a non-negative finite number, the occupied seconds are longer than the interval, or the percentage is above 100.
-
-A row with a valid volume but invalid occupancy is rejected as a whole, because a damaged occupancy value suggests the row itself is damaged. Blank occupancy values are allowed and stored as `None`. A volume of zero is a valid count.
-
-### Occupancy
-
-A loop detector reports, for each interval, how many vehicles passed over it (volume) and how long a vehicle was over it (occupancy). An interval is 15 × 60 = 900 seconds, so occupancy is between 0 and 900 seconds, or 0–100 %. The percentage is the seconds divided by 900, rounded.
-
-Occupancy is stored on `TrafficObservation` (optional, because the synthetic source has none) but is not used by the demand transformation, which uses volume only. It is kept for:
-
-- calibration, by comparing it with occupancy from SUMO detectors placed at the same stop bars;
-- recognising oversaturation, when volume levels off while occupancy keeps rising, so the counts understate demand;
-- anomaly detection and detector fault checks.
-
-These are stop-bar detectors, so occupancy also rises with red time and changes with the signal plan. It should be compared within the same timing plan and time of day, and is not a user-facing KPI.
-
-### Detectors
-
-All 12 site 1444 detectors are stop-bar (`STB`) detectors. Their descriptions read `<phase>-<travel direction>-<lane>-<turns>-STB-<ring/phase>`, for example `P4-EB-L2-TL-STB-RP4`: phase 4, eastbound, lane 2, left and through. Lanes are numbered from the median, as in Jaadah (confirmed with RCRC's numbering of the westbound approach). The report has no detectors on the right-turn slips or the south bypass. See [Network mapping](network_mapping.md#rcrc-site-1444-detectors).
-
-### Missing-Data Policy
+### Missing data
 
 | Case | Handling | Marked as |
 |---|---|---|
 | Invalid row | Rejected at ingestion and reported | `IngestionError` |
-| One detector silent while others report | Estimated from neighbouring detectors, or its time-slot average scaled by the hour before | `imputed_detectors` |
+| One detector silent while others report | Estimated from neighboring detectors, or from its time-slot average scaled by the hour before | `imputed_detectors` |
 | Whole site silent, for up to 5 intervals | Estimated from time-slot averages scaled by the hour before, including shared lanes | `imputed_detectors` |
-| Silent for longer | Left missing and reported; the run does not start | Demand transformation error |
-| Movement with no detector (slips, bypass) | Ratio of the counted movements on the same approach | `share_estimate` |
+| Silent for longer | Left missing and reported, so a baseline or historical run does not start; the [live update loop](live_update_loop.md) keeps estimating with the plain time-slot average | Demand transformation error |
+| Movement with no detector, the slips and bypass | Ratio of the counted movements on the same approach | `share_estimate` |
 
-The 5-interval limit was chosen by evaluation on the site 1444 report (`analysis/rcrc_site_1444/gap_limit_evaluation.py`). Every estimated value is labelled, and the KPI engine reports results that use one as a *modelled assumption*.
+The 5-interval limit was chosen by evaluation on the site 1444 report, with `analysis/rcrc_site_1444/gap_limit_evaluation.py`. Every estimated value is labeled, and the KPI engine reports results that use one as `modelled_assumption`.
 
----
-
-## Current Scope
-
-The ingestion layer currently supports the RCRC traffic feed (replayed from RCRC reports today), Jaadah's main source, and Jaadah's synthetic traffic source for development and testing.
-
-Its architecture is intentionally source-oriented so that additional adapters and clients can be introduced later when other traffic-data providers are integrated.
-
-Future source integrations should preserve the same principle:
+## Files
 
 ```text
-Source-specific representation
-        |
-        v
-Source-specific ingestion adapter
-        |
-        v
-Jaadah canonical TrafficObservation
+backend/ingestion/
+├── __init__.py
+├── adapter.py
+├── client.py
+└── service.py
+
+tests/
+├── test_ingestion_adapter.py
+├── test_ingestion_client.py
+├── test_ingestion_service.py
+├── test_ingestion_integration.py
+└── test_rcrc_ingestion.py          RCRC client, adapter, and the RCRC traffic feed through ingestion
 ```
 
-Downstream components should continue consuming canonical Jaadah structures rather than depending on provider-specific payloads.
+HTTP uses `httpx2`. Ingestion is synchronous, which is enough for batches of a few intervals rather than high-frequency concurrent polling.
 
----
+## Limitations and open points
 
-## Design Summary
-
-The traffic-ingestion layer provides a clean boundary between traffic-data providers and the rest of Jaadah.
-
-Its main design principles are:
-
-- source-specific formats stop at the ingestion boundary;
-- HTTP communication is separated from record adaptation;
-- canonical validation remains centralized in Jaadah's data models;
-- valid records are retained when individual records are malformed;
-- source-level failures are not hidden;
-- external source identifiers are preserved for traceability;
-- deterministic observation IDs support reproducibility;
-- unavailable measurements are not invented;
-- traffic observations remain independent of movement and SUMO mappings.
-
-This provides downstream Jaadah components with a consistent traffic-observation representation regardless of how the external traffic data is originally delivered.
+- **The RCRC time-stamp convention is unconfirmed.** Time stamps are read as interval ends, as above.
+- **New sources need their own adapter.** Each provider gets a client and an adapter that end in `TrafficObservation`, so the rest of Jaadah keeps consuming canonical structures.

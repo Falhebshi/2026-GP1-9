@@ -11,7 +11,7 @@ The study intersection is `INT_001`, Prince Turki Al-Awwal Rd × Imam Saud Rd. I
 - **Frontend:** React 19, Vite, React Router, MapLibre GL, deck.gl, oxlint.
 - **Python:** FastAPI, Uvicorn, Pydantic, pandas, NumPy, SciPy, Shapely, pyproj, Matplotlib, argon2-cffi, pytest.
 - **Simulation:** SUMO, TraCI, sumolib.
-- **Storage:** SQLite and JSON files on each laptop; Release 1 has no shared database.
+- **Storage:** SQLite and JSON files on each laptop; there is no shared database.
 
 ## Repository structure
 
@@ -53,10 +53,9 @@ python -m backend.start
 The launcher checks the setup and lists what is missing, offers to run `npm ci` and create the administrator account, and loads the RCRC report if needed. It then starts the RCRC traffic feed, the network map server, the accounts server, the website, and the live update loop in order, and opens `http://localhost:5173`. Ctrl+C stops everything.
 
 - Flags: `--no-live` starts everything but the live update loop, `--no-browser` doesn't open the website, and `--verbose` shows every request.
-- The network map server takes about a minute to start. A new live chain, on the first start or after more than two hours stopped, takes a few minutes to warm up.
 - Keep the computer awake: sleep pauses the live update loop. On Windows, set sleep to Never while plugged in; on macOS, run `caffeinate -dis python -m backend.start`.
-- An RCRC traffic feed already running on port 8002, such as one the nightly history run started, is reused and left running.
-- `JAADAH_REPLAY_OFFSET_WEEKS` is left out, so the launcher's feed always runs on the 13-week demonstration clock.
+
+What it checks, every message, a feed that is already running, and its limits are in [Launcher](docs/launcher.md).
 
 ### One-time setup
 
@@ -122,7 +121,7 @@ python analysis/calibration/calibration_charts.py
 
 Results stay in `jaadah-private-data/processed/calibration/`.
 
-### Traffic history for the Trends page
+### Traffic history for Traffic Patterns & Trends
 
 With the RCRC traffic feed running:
 
@@ -135,7 +134,7 @@ Each day takes about 40 minutes and 4.3 GB of disk while it runs; days already s
 
 ## Without the private data
 
-You can run the accounts server and the website, log in and manage accounts, see Current Traffic with the committed sample run, run the SUMO smoke run, and run the tests. Network Traffic Overview then shows no road congestion, and Traffic Patterns & Trends shows no history. Everything else reads RCRC data. Traffic Forecast and Alerts are planned for Release 2.
+You can run the accounts server and the website, log in and manage accounts, see Current Traffic with the committed sample run, run the SUMO smoke run, and run the tests. Network Traffic Overview then shows no road congestion, and Traffic Patterns & Trends shows no history. Everything else reads RCRC data. Traffic Forecast and Alerts are not built.
 
 ## Configuration
 
@@ -167,7 +166,7 @@ The full suite runs several SUMO simulations and takes a while; to test one area
 
 ## Documentation
 
-How each part works is documented in [`docs/`](docs/).
+How each part works is documented in [`docs/`](docs/README.md), which lists every document and where to start.
 
 ## Team
 

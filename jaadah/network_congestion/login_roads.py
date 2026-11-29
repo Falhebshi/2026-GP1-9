@@ -2,19 +2,20 @@
 Draw the main roads around the study intersection for the Login page.
 
 The Login page shows Jaadah's own road network behind its name: the
-segments of the network map near the study intersection, coloured like
-the map. The colours come from each segment's estimated share of city
-traffic (segment_demand.json, open data), not from any stored speeds, so
-the picture holds no RCRC data and can be committed.
+segments of the network map near the study intersection, in the map's
+three colors. The colors rank each segment's estimated share of city
+traffic (segment_demand.json, open data), not any stored speeds, so the
+picture holds no RCRC data and can be committed. It is a picture, not
+congestion levels.
 
 Rules applied, and why:
 
 - Area: a box around the study intersection with the panel's shape
   (portrait, about 4:5), so the picture fills the panel without
   stretching.
-- Colour: the busiest quarter of the segments in the box is drawn red,
-  the next third amber and the rest green, as Low, Moderate and High on
-  the map. Segments without a share are left out.
+- Color: by rank of share, the busiest quarter of the segments in the
+  box is drawn red, the next third amber and the rest green. Segments
+  without a share are left out.
 - Width: wider for bigger roads, so the motorways read first.
 - The study intersection is marked with a dot, as on the map.
 

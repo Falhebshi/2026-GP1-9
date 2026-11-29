@@ -9,7 +9,7 @@
 
 /* Light mode: the indigo-to-purple fade of the Arabic logo */
 .logo-auto {
-  background: linear-gradient(90deg, #27358a, #46246f);
+  background: var(--logo-gradient);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

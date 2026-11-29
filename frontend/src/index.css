@@ -118,6 +118,7 @@
   --scene-sky-night-4: #232a33;
 
   /* Brand */
+  --logo-gradient: linear-gradient(90deg, #27358a, #46246f); /* the wordmark (Logo), as the Arabic logo */
 
   /* ---- 3. SIZES ---------------------------------------------------------- */
 
