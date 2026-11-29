@@ -466,7 +466,7 @@ A detector's neighbors are the other `usable` detectors on the same approach tha
 For each neighbor that reported in the interval, a straight line is fitted on the history between the two detectors (Chen et al., 2003):
 
 ```text
-detector 6 = intercept + slope x neighbour
+detector 6 = intercept + slope x neighbor
 ```
 
 Each line gives one estimate, and the median of the estimates is used. Example, with lines fitted on the history:

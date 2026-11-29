@@ -1,5 +1,7 @@
 # RCRC sample analysis
 
+This is earlier work. Jaadah now runs on the RCRC report from the study intersection, site 1444, through the [RCRC traffic feed](rcrc_traffic_feed.md); this analysis of an earlier sample still shapes the [synthetic traffic source](synthetic_traffic_source.md).
+
 Jaadah uses an authorized RCRC traffic sample, from site 1028, as a **development reference** for understanding the structure and behavior of detector-level traffic data.
 
 The sample is not from Jaadah's target intersection. It is therefore not used to estimate traffic demand for the case-study intersection or to represent its measured traffic conditions.
