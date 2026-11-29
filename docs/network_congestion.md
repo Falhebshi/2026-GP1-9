@@ -86,6 +86,7 @@ The basemap is OpenFreeMap: `positron` in light mode and `dark` in night mode, s
 | `producer.py`, `storage.py`, `server.py` | Keep the speeds up to date every 15 minutes, store them in SQLite, and serve them to the page on port 8001 |
 | `validation.py` | Checks the map's pattern against the site 1444 counts |
 | `parameters.py` | Every constant the model uses, with its source |
+| `login_roads.py` | Draws the main roads around the study intersection for the Login page, `frontend/src/assets/login-roads.svg`. The colors rank each segment's share of city traffic from `segment_demand.json`, not stored speeds, so the picture holds no RCRC data |
 
 ## Limitations and open points
 

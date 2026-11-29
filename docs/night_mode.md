@@ -1,6 +1,6 @@
 # Night mode
 
-The moon / sun button at the end of the nav bar switches the whole app between light and night mode.
+The moon / sun button at the end of the nav bar, and on the Login page, switches the whole app between light and night mode.
 
 ## How it works
 
@@ -30,7 +30,6 @@ The 3D scene keeps its colors too, with one exception: an approach without an LO
 
 ## Known limitations
 
-- **No toggle on Welcome and Login.** The button lives in the nav bar, which those pages don't have. A user whose computer is set to dark gets night mode there and can switch it off only after logging in.
 - **Open tabs don't follow each other.** Switching the mode in one tab updates other open tabs only when they reload.
 
 ## Checking contrast

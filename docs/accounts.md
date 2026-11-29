@@ -86,7 +86,7 @@ These checks are in the website. The traffic servers, on ports 8000 to 8002, do 
 
 ## Admin Dashboard
 
-The Admin Dashboard (`/admin`) has the list of engineer accounts on the left and a **panel** on the right, or under the list on a narrow screen.
+The Admin Dashboard (`/admin`) has the list of engineer accounts on the left and a **panel** on the right, or under the list on a narrow screen. The result of an action, such as "Account created for Omar Alharbi.", appears in a popup at the top of the page, over the content so nothing moves, and closes after 5 seconds or with its × button.
 
 ### The list of engineers (ADM-02)
 
@@ -135,7 +135,7 @@ Both fields are hidden by default with **Show**/**Hide**; the new password also 
 
 ### Deleting an account (ADM-04)
 
-**Delete account** (the red button) asks first: "Delete Omar Alharbi's account? This can't be undone. They won't be able to log in, and the account is removed from the list." **Cancel** changes nothing; the red **Delete account** under the question deletes the account. Then:
+**Delete account** (the red button) asks first: "Delete Omar Alharbi's account?", then "Omar Alharbi (omar@ksu.edu.sa) will be removed and can't log in. This can't be undone." For an active account it also offers **Deactivate the account** instead, for when only their access should pause. **Cancel** changes nothing and has the focus, so pressing Enter by mistake deletes nothing; the red **Delete account** under the question deletes the account. Then:
 
 - the account is removed from the database, and from the list, with nothing selected and the line "Omar Alharbi's account was deleted.";
 - **all of the engineer's sessions end** with it, as for deactivating;
@@ -471,14 +471,14 @@ Times are stored in UTC: they are only compared, never shown. A session started 
 python -m pytest backend/accounts
 ```
 
-191 tests, all with artificial accounts and temporary databases:
+192 tests, all with artificial accounts and temporary databases:
 
 | File | Tests | Covers |
 |---|---|---|
 | `test_passwords.py` | 25 | length limits and code points, NFC, the common-password list (whole password, any case), the name, email and "jaadah" rule, Argon2id settings, salts, wrong and damaged hashes |
 | `test_storage.py` | 34 | accounts (random ids, lowercase unique emails, roles), the pause per email with and without an account, forgetting old counts, made-up emails not piling up, sessions (SHA-256 only, 8 hours, 30 minutes idle, logout, inactive and deleted accounts) |
 | `test_server.py` | 40 | login for both roles, cookie settings and `JAADAH_SECURE_COOKIE`, the same answers and one password check per attempt for real and unknown emails (also over 6 attempts and while paused), input length limits, the deactivated message only with the right password, the 30-minute pause, logging in again, logout, both session limits, the hash never sent, `Cache-Control: no-store` on every answer |
-| `test_admin.py` | 73 | administrators only (401 and 403 on every admin endpoint), the list (fields, empty, no administrators, order by name ignoring case, inactive status), creating an engineer (role, Argon2id hash, appears in the list, can log in, trimmed and lowercased, every refused field and its message, duplicate emails including an administrator's, refused passwords never hashed), the word list's SHA-256, passphrase shape, strength and length; deactivating (status, sessions ended at once, login refused, other engineers and the admin unaffected), reactivating (can log in again), unknown and administrator ids (404), invalid statuses, engineers refused; changing a password (new one works, old one refused, new Argon2id hash, never sent back, sessions ended, login pause cleared, other engineers and the status unaffected, every refused password with its message and never hashed, the name rule using that engineer's name, unknown and administrator ids, engineers refused); deleting (removed from the list, cannot log in, sessions ended, the email reusable, a second delete 404, other engineers unaffected, administrators cannot be deleted, engineers refused); `Cache-Control: no-store` on every admin answer, refusals included |
+| `test_admin.py` | 74 | administrators only (401 and 403 on every admin endpoint), the list (fields, empty, no administrators, order by name ignoring case, inactive status), creating an engineer (role, Argon2id hash, appears in the list, can log in, trimmed and lowercased, every refused field and its message, duplicate emails including an administrator's, refused passwords never hashed), the word list's SHA-256, passphrase shape, strength and length; deactivating (status, sessions ended at once, login refused, other engineers and the admin unaffected), reactivating (can log in again), unknown and administrator ids (404), invalid statuses, engineers refused; changing a password (new one works, old one refused, new Argon2id hash, never sent back, sessions ended, login pause cleared, other engineers and the status unaffected, every refused password with its message and never hashed, the name rule using that engineer's name, unknown and administrator ids, engineers refused); deleting (removed from the list, cannot log in, sessions ended, the email reusable, a second delete 404, other engineers unaffected, administrators cannot be deleted, engineers refused); `Cache-Control: no-store` on every admin answer, refusals included |
 | `test_create_admin.py` | 19 | creating an administrator who can then log in, refused passwords, names, emails and duplicates, running as a module; with `--engineer-email`, both accounts with the same password and their own salts, both able to log in, different emails required, nothing created if either email is taken, the engineer email in the password rule |
 
 For the website, `npm run lint` and `npm run build` in `frontend/`.

@@ -196,7 +196,7 @@ While it follows the live run, the page plays the traffic at the time it happene
 
 - **One moment everywhere.** The scene is moved to that moment at every frame, so reloading the page, a second tab or another laptop all show the same moment, and a tab left in the background is right again when it comes back.
 - **No jumps.** A new interval is published a few minutes before the clock reaches it, so the playback runs on without a jump. If the simulation has not reached the moment, because the loop is late or stopped, the scene waits at the end of what has been simulated. In the minutes after a new chain is published, at 03:00 or after a restart, the clock has not reached its start, so the page keeps playing the previous run and moves into the new one at its start, without a pause.
-- **The time shown is the traffic's.** The "Live" badge explains the delay in its tooltip.
+- **The time shown is the traffic's.** The info button next to the "Live" badge explains the delay.
 - **The timeline stops at the interval the clock is in.** A new interval's bar appears when the clock reaches it, a few minutes after it is published, so the timeline, the scene, the clock and the KPIs always agree on what "now" is. Clicking an earlier interval replays it; clicking the newest interval follows the clock again.
 - **Swapping runs in place.** When a new interval is published, or another run such as the previous day's is picked on the timeline, the scene loads only the run, meaning `run.json`, `signals.json` and the vehicle file of the moment shown, and swaps it in once those cars are loaded. The roads, buildings and camera stay, with no loading screen. Vehicle files already loaded for the same run are kept, except the newest two intervals, which each update rewrites.
 
@@ -208,13 +208,13 @@ While it follows the live run, the page plays the traffic at the time it happene
 | --- | --- | --- |
 | A new interval has arrived | Simulates and publishes it | The newest interval, provisional; the one before, final |
 | No new interval yet | Reports that it is up to date | Unchanged |
-| The traffic source cannot be reached | Keeps its chain, reports `waiting` and tries again at every pass | "The traffic source cannot be reached", with the results so far and a "Not updating" badge |
+| The traffic source cannot be reached | Keeps its chain, reports `waiting` and tries again at every pass | A "Not updating" badge whose info button says the traffic source cannot be reached; the results so far stay |
 | Detectors silent, however long | Simulates on estimated traffic and marks the intervals | "No detector data" for those intervals, with no KPIs and no cars |
-| An interval cannot be built: silent, with too few earlier days of the same type to estimate from | Pauses, and tries the newest interval at every pass | A warning with the reason; the last results stay |
-| Data again after a pause | Starts a new chain at the first interval that can be built; the silent hour before cannot be built, so that interval is its warm-up | "A new run has started" while it warms up; results again one interval later, from the new chain only |
+| An interval cannot be built: silent, with too few earlier days of the same type to estimate from | Pauses, and tries the newest interval at every pass | A "Paused" badge whose info button gives the reason; the last results stay |
+| Data again after a pause | Starts a new chain at the first interval that can be built; the silent hour before cannot be built, so that interval is its warm-up | A "Starting" badge whose info button says a new run has started, while it warms up; results again one interval later, from the new chain only |
 | 03:00 | Starts the new day's chain | The previous day until 03:15, marked as starting; then the new day from 03:00, with the previous day still on the timeline until it is 24 hours old |
-| The loop is stopped with Ctrl+C | Writes `state: stopped` | "Live updates have stopped" |
-| The loop stops without saying so, as when the laptop sleeps | Nothing | After 30 minutes without a report, "Live updates are not arriving" |
+| The loop is stopped with Ctrl+C | Writes `state: stopped` | "Live updates have stopped" in a banner above the page |
+| The loop stops without saying so, as when the laptop sleeps | Nothing | After 30 minutes without a report, "Live updates are not arriving" in a banner above the page |
 | The loop starts again | Continues its chain if it is at most 8 intervals behind, catching up one interval at a time; otherwise starts a new chain at the newest data, warmed up from the start of the day | The missed intervals appear one by one, or the new chain's newest interval at once |
 
 A chain cannot continue across an interval without demand, because SUMO cannot skip simulated time. So after a pause the old chain ends and a new one starts. The old chain moves to `live/previous/`, and the one before it to `live/earlier/`, so the page still shows it on the timeline, with "Not simulated" bars where the loop was paused. Its `run.json` is marked `completed` as it moves.
