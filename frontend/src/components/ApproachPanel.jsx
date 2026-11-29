@@ -64,10 +64,18 @@ export function ApproachChips({ approaches, openId, onToggle }) {
           onClick={() => onToggle(a.approach_id)}
         >
           <span className="approach-chip-name">{a.arm}</span>
-          <KpiValue result={a.kpis.level_of_service} />
-          <span className="approach-chip-delay">
-            <KpiValue result={a.kpis.control_delay} withUnit />
-          </span>
+          {/* the LOS comes from the delay, so without both the chip says "Unavailable" once,
+              with the delay's reason on hover */}
+          {hasValue(a.kpis.level_of_service) || hasValue(a.kpis.control_delay) ? (
+            <>
+              <KpiValue result={a.kpis.level_of_service} />
+              <span className="approach-chip-delay">
+                <KpiValue result={a.kpis.control_delay} withUnit />
+              </span>
+            </>
+          ) : (
+            <KpiValue result={a.kpis.control_delay} />
+          )}
         </button>
       ))}
     </div>

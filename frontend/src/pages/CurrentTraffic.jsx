@@ -285,6 +285,19 @@ function CurrentTraffic() {
   // Why the KPI box is empty, if it is
   const kpiProblem = runProblem ?? (hasKpis ? null : 'KPIs are not available for this run yet.')
   const following = live && followLatest && !runProblem
+  // Live: when the loop is late or not running, the scene waits at the end of what has been
+  // simulated and the vehicles stop. After a minute of waiting the badge says why (simulatedEnd)
+  const simulatedEndMs =
+    live && liveInfo && data.run
+      ? Date.parse(data.run.start) +
+        ((liveInfo.simulatedUntilSeconds ?? 0) - data.run.analysisStartSeconds) * 1000
+      : null
+  const behindSince =
+    following &&
+    simulatedEndMs !== null &&
+    liveMoment(liveInfo, nowMs) - simulatedEndMs > BEHIND_AFTER_MS
+      ? simulatedEndMs
+      : null
   // Live: where the scene is now, in seconds from the start of the analysis period. The scene
   // plays the traffic at the time it happened in data time, LIVE_DELAY behind it: by then that
   // moment is always simulated (an interval arrives after it ends, the loop stops 60 s early
@@ -557,7 +570,7 @@ function CurrentTraffic() {
   const timeBar = (
     <div className="current-traffic-time">
       <span className="current-traffic-time-value">{formatLabel(shownTime)}</span>
-      {timeBadge({ live, liveInfo, following })}
+      {timeBadge({ live, liveInfo, following, behindSince })}
       {isSample && (
         <InfoTip label="About the sample run" align="end">
           Sample run: no live run is available, so a recorded sample simulation is shown.
@@ -753,6 +766,8 @@ const POLL_MS = 60 * 1000
 const MAX_LIVE_MISSES = 3
 // How far the live scene plays behind the data's own time (see liveClock)
 const LIVE_DELAY_MS = 20 * 60 * 1000
+// How long the scene may wait at the end of what has been simulated before the badge says so
+const BEHIND_AFTER_MS = 60 * 1000
 
 // Live: the moment the live clock shows, in data time (ms). It plays the traffic LIVE_DELAY_MS
 // after it happened
@@ -838,11 +853,21 @@ function staleText(liveInfo) {
   )
 }
 
+// The scene has reached the end of what has been simulated, so the vehicles stand still
+function behindText(simulatedEndMs) {
+  const until = formatTime(new Date(simulatedEndMs).toISOString())
+  return (
+    `The simulation has not reached the live time yet, so the vehicles wait at ${until}, the ` +
+    'last simulated moment. They move again when the live update loop simulates the next ' +
+    'minutes; if they stay stopped, check that the live update loop is running.'
+  )
+}
+
 // The badge next to the time: what is on screen. When the live run is not updating, the reason
 // is in the info button next to the badge
-function timeBadge({ live, liveInfo, following }) {
+function timeBadge({ live, liveInfo, following, behindSince }) {
   if (!live) return <Badge variant="neutral">Simulated</Badge>
-  const problem = liveProblem(liveInfo)
+  const problem = liveProblem(liveInfo) ?? (behindSince !== null ? behindText(behindSince) : null)
   if (problem) {
     const label = { paused: 'Paused', starting: 'Starting' }[liveInfo.state] ?? 'Not updating'
     return (

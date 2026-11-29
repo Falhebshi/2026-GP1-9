@@ -30,11 +30,14 @@
   outline-offset: 1px;
 }
 
-/* The explanation: a compact box under the button, above maps and charts */
+/* The explanation: a compact box next to the button, above maps and charts. It is fixed to the
+   window and InfoTip.jsx places it under the button, or above it when there is no room below, so
+   a card or column that scrolls does not cut it off. */
 .info-tip-box {
-  position: absolute;
-  top: calc(100% + 6px);
-  z-index: 50;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
   width: max-content;
   max-width: min(300px, calc(100vw - 16px));
   padding: 10px 12px;
@@ -50,14 +53,6 @@
   text-transform: none;
   letter-spacing: normal;
   white-space: normal;
-}
-
-.info-tip-start {
-  left: -4px;
-}
-
-.info-tip-end {
-  right: -4px;
 }
 
 /* Separate points inside one box, each on its own line with a bullet */
