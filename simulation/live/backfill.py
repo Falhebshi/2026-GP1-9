@@ -54,6 +54,12 @@ Rules applied, and why:
   stops or, if it could not (a process ended by force), when it starts
   again. The stretch's last interval then stays provisional, as a
   stopped chain's does, and the next filler fills only what is left.
+- The last 24 hours keep moving while the filler works, and a stretch
+  can take hours on a laptop. So before each stretch, and before each
+  interval, the filler checks the traffic source's newest time: it
+  starts a stretch where the page's 24 hours begin and stops one whose
+  rest has aged out, instead of simulating intervals the loop would
+  trim as it moves them in.
 - Stretches are filled newest first and never cross 03:00 (each is one
   day's chain), so the hours just before the live run appear first.
 """
@@ -72,6 +78,7 @@ from pathlib import Path
 
 from simulation.live.chain import INTERVAL, chain_day
 from simulation.live.freeze import freeze, new_group, thaw
+from simulation.live.publish import KEEP_PUBLISHED
 
 log = logging.getLogger("jaadah.live.backfill")
 
@@ -125,6 +132,20 @@ def wait_while_busy(work_root: Path, sleep=time.sleep) -> float:
         waited += BUSY_WAIT_S
 
 
+def oldest_shown(client) -> datetime | None:
+    """
+    The start of the oldest interval the page still shows: 24 hours
+    before the traffic source's newest data, as the loop trims. None if
+    the source cannot say.
+    """
+
+    try:
+        latest = client.fetch_latest_available_timestamp()
+    except Exception:  # noqa: BLE001 - the stretch is then filled as planned
+        return None
+    return latest - KEEP_PUBLISHED if latest is not None else None
+
+
 def last_step(end: datetime) -> datetime:
     """
     The last interval end the filler of a stretch ending at end simulates:
@@ -151,6 +172,14 @@ def fill(client, settings, ranges: list[tuple[datetime, datetime]], staging_root
         shutil.rmtree(folder, ignore_errors=True)
         shutil.rmtree(work, ignore_errors=True)
 
+        oldest = oldest_shown(client)
+        if oldest is not None and end <= oldest:
+            log.info("skipping %s to %s: older than 24 hours by now", start.isoformat(), end.isoformat())
+            continue
+        if oldest is not None and start < oldest:
+            log.info("the hours before %s are older than 24 hours by now", oldest.isoformat())
+            start = oldest
+
         log.info("filling in %s to %s", start.isoformat(), end.isoformat())
         source = CappedSource(client, start + INTERVAL)
         loop = LiveLoop(source, replace(
@@ -161,10 +190,16 @@ def fill(client, settings, ranges: list[tuple[datetime, datetime]], staging_root
             waited = wait_while_busy(work_root)
             if waited:
                 log.info("waited %d s for a live update", waited)
+            oldest = oldest_shown(client)
+            if oldest is not None and end <= oldest:
+                log.info("stopping at %s: the rest of the stretch is older than 24 hours by now",
+                         source.latest.isoformat())
+                break
             loop.pass_once()
             source.latest += INTERVAL
         loop.stop("Filled in after a restart of the live loop.")
 
+        folder.mkdir(parents=True, exist_ok=True)  # a stretch that published nothing has no folder yet
         (folder / DONE_FILE).write_text(
             json.dumps({"start": start.isoformat(), "end": end.isoformat()}) + "\n", encoding="utf-8",
         )

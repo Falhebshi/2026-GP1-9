@@ -614,3 +614,74 @@ def test_the_loop_freezes_its_filler_while_it_updates_and_stops_it_frozen(tmp_pa
     loop._set_busy(True)  # frozen again, then the loop stops: the filler must still end
     loop.stop()
     assert process.poll() is not None and loop.filler is None
+
+
+# ============================================================
+# THE FILLER SKIPS WHAT HAS AGED OUT OF THE LAST 24 HOURS
+# ============================================================
+
+class FakeLoop:
+    """Stands in for LiveLoop in fill(): records the moments it was asked to simulate."""
+
+    runs: list = []
+
+    def __init__(self, source, settings):
+        self.source = source
+        self.moments = []
+        FakeLoop.runs.append(self.moments)
+
+    def pass_once(self):
+        self.moments.append(self.source.latest)
+
+    def stop(self, reason=""):
+        pass
+
+
+class MovingSource:
+    """A traffic source whose newest data moves on by one interval at every look."""
+
+    def __init__(self, latest, step=timedelta(0)):
+        self.latest, self.step = latest, step
+
+    def fetch_latest_available_timestamp(self):
+        latest, self.latest = self.latest, self.latest + self.step
+        return latest
+
+
+def fill_with_fake(tmp_path, monkeypatch, client, ranges):
+    from simulation.live import backfill, loop
+
+    FakeLoop.runs = []
+    monkeypatch.setattr(loop, "LiveLoop", FakeLoop)
+    settings = LoopSettings(source="rcrc", work_root=tmp_path / "work", mapping_path=MAPPING,
+                            network_path=NETWORK, sumo_version="1.27.1")
+    backfill.fill(client, settings, ranges, tmp_path / "staging", tmp_path / "work")
+    return FakeLoop.runs
+
+
+def test_a_stretch_that_has_aged_out_is_skipped(tmp_path, monkeypatch):
+    yesterday_evening = (NOON - timedelta(days=1, hours=-7), NOON - timedelta(days=1, hours=-9))  # 19:00-21:00
+    runs = fill_with_fake(tmp_path, monkeypatch, MovingSource(NOON + timedelta(hours=10)), [yesterday_evening])
+
+    assert runs == []  # the page's 24 hours start at 22:00 yesterday: nothing to fill
+    assert not (tmp_path / "staging" / "00" / DONE_FILE).exists()
+
+
+def test_a_stretch_starts_where_the_page_s_24_hours_begin(tmp_path, monkeypatch):
+    # the newest data is 13:00, so the page shows from 13:00 yesterday; the stretch is 11:00-15:00 yesterday
+    stretch = (NOON - timedelta(days=1, hours=1), NOON - timedelta(days=1, hours=-3))
+    runs = fill_with_fake(tmp_path, monkeypatch, MovingSource(NOON + timedelta(hours=1)), [stretch])
+
+    first = runs[0][0]
+    assert first == NOON - timedelta(days=1, hours=-1) + STEP  # its first interval is 13:00-13:15 yesterday
+    assert runs[0][-1] == stretch[1] + STEP  # and it still runs to its end, one interval past
+
+
+def test_a_stretch_that_ages_out_while_it_is_filled_stops(tmp_path, monkeypatch):
+    # 09:00-10:00 yesterday, while the newest data moves on an hour at every look from 09:15 today
+    stretch = (NOON - timedelta(days=1, hours=3), NOON - timedelta(days=1, hours=2))
+    client = MovingSource(NOON - timedelta(hours=2, minutes=45), step=timedelta(hours=1))
+    runs = fill_with_fake(tmp_path, monkeypatch, client, [stretch])
+
+    assert len(runs[0]) < 5  # stopped before its end: the rest was older than 24 hours
+    assert (tmp_path / "staging" / "00" / DONE_FILE).is_file()  # what it published still moves in
