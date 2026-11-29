@@ -351,7 +351,7 @@ def test_ctrl_c_during_setup_cancels_cleanly(monkeypatch, capsys):
     monkeypatch.setattr(start, "prepare", interrupted)
 
     assert start.main(["--no-browser"]) == 130
-    assert "Cancelled; nothing was started." in capsys.readouterr().out
+    assert "Canceled; nothing was started." in capsys.readouterr().out
 
 
 def test_live_loop_requests_are_hidden_too():
