@@ -1,4 +1,4 @@
-name: Docs links
+name: Docs CI
 
 on:
   push:
