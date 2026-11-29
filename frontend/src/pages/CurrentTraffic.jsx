@@ -632,15 +632,10 @@ function CurrentTraffic() {
       {/* How old the data is must be seen at once, so these two stay banners (InfoTip.jsx);
           the other live states are explained in the info button next to the badge */}
       {live && liveInfo.state === 'stopped' && (
-        <Notice variant="warning">
-          Live updates have stopped. Showing results up to {formatTime(liveInfo.dataUntil)}.
-        </Notice>
+        <Notice variant="warning">{stoppedText(liveInfo)}</Notice>
       )}
       {live && liveInfo.state !== 'stopped' && liveInfo.stale && (
-        <Notice variant="warning">
-          Live updates are not arriving (last {formatTime(liveInfo.updatedAt)}). Showing results up
-          to {formatTime(liveInfo.dataUntil)} (data time).
-        </Notice>
+        <Notice variant="warning">{staleText(liveInfo)}</Notice>
       )}
       {!fullScreen && timeBar}
 
@@ -826,16 +821,21 @@ function liveProblem(liveInfo) {
   if (liveInfo.state === 'starting') {
     return `${liveInfo.message} Showing the previous run up to ${until}.`
   }
-  if (liveInfo.state === 'stopped') {
-    return `Live updates have stopped. Showing results up to ${until}.`
-  }
-  if (liveInfo.stale) {
-    return (
-      `Live updates are not arriving (last ${formatTime(liveInfo.updatedAt)}). ` +
-      `Showing results up to ${until} (data time).`
-    )
-  }
+  if (liveInfo.state === 'stopped') return stoppedText(liveInfo)
+  if (liveInfo.stale) return staleText(liveInfo)
   return null
+}
+
+// The two texts shared by the banners and the info button
+function stoppedText(liveInfo) {
+  return `Live updates have stopped. Showing results up to ${formatTime(liveInfo.dataUntil)}.`
+}
+
+function staleText(liveInfo) {
+  return (
+    `Live updates are not arriving (last ${formatTime(liveInfo.updatedAt)}). ` +
+    `Showing results up to ${formatTime(liveInfo.dataUntil)} (data time).`
+  )
 }
 
 // The badge next to the time: what is on screen. When the live run is not updating, the reason
