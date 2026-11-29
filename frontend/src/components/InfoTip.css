@@ -30,8 +30,9 @@
   outline-offset: 1px;
 }
 
-/* The explanation: a compact box under the button, above maps and charts. It is fixed to the
-   window (InfoTip.jsx places it), so a card or column that scrolls does not cut it off. */
+/* The explanation: a compact box next to the button, above maps and charts. It is fixed to the
+   window and InfoTip.jsx places it under the button, or above it when there is no room below, so
+   a card or column that scrolls does not cut it off. */
 .info-tip-box {
   position: fixed;
   top: 0;

@@ -69,11 +69,13 @@ function InfoTip({ label = 'More information', open: mode = 'hover', align = 'st
       return undefined
     }
     placeBox()
-    // follow the button when the page or a column scrolls, or the window changes size
-    window.addEventListener('scroll', placeBox, true)
+    // Any scroll, of the page or of a column, closes the box: otherwise it would stay on screen
+    // after its button has scrolled out of view, even on top of the navigation bar
+    const close = () => setShown(false)
+    window.addEventListener('scroll', close, true)
     window.addEventListener('resize', placeBox)
     return () => {
-      window.removeEventListener('scroll', placeBox, true)
+      window.removeEventListener('scroll', close, true)
       window.removeEventListener('resize', placeBox)
     }
   }, [shown, placeBox])
