@@ -107,8 +107,8 @@ function Login() {
   return (
     <main className="login">
       <aside className="login-brand-panel">
-        {/* The real main roads around the study intersection, coloured like the network map
-            (built by jaadah/network_congestion/login_roads.py) */}
+        {/* The main roads around the study intersection in the network map's colors, ranked by
+            estimated share of city traffic (built by jaadah/network_congestion/login_roads.py) */}
         <img className="login-roads" src={loginRoads} alt="" />
         <div className="login-brand-text">
           <p className="login-brand-name">
