@@ -14,6 +14,10 @@ Both folders are ignored by git. Stop the loop with Ctrl+C; run.json
 then says it was stopped, and the next start continues the chain if it
 is less than two hours behind.
 
+After a restart the loop fills in the hours of the last 24 that no run
+covers, with a separate low-priority process
+(simulation/scripts/run_backfill.py); --no-backfill turns this off.
+
 Exit codes: 0 stopped normally, 2 the loop could not start.
 """
 
@@ -53,8 +57,23 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--mapping", type=Path, default=DEFAULT_MAPPING)
     parser.add_argument("--net", type=Path, default=DEFAULT_NETWORK)
     parser.add_argument("--sumo-bin", default="sumo")
+    parser.add_argument("--no-backfill", action="store_true", help="Do not fill in the timeline after a restart.")
     parser.add_argument("--verbose", action="store_true")
     return parser.parse_args(argv)
+
+
+def backfill_command(args: argparse.Namespace) -> list[str]:
+    """The command that starts a filler with the loop's own settings (simulation/live/backfill.py)."""
+
+    return [
+        sys.executable, str(PROJECT_ROOT / "simulation" / "scripts" / "run_backfill.py"),
+        "--source", args.source,
+        "--source-url", args.source_url or DEFAULT_SOURCE_URLS[args.source],
+        "--seed", str(args.seed),
+        "--mapping", str(args.mapping),
+        "--net", str(args.net),
+        "--sumo-bin", args.sumo_bin,
+    ]
 
 
 def main(argv=None) -> int:
@@ -74,6 +93,7 @@ def main(argv=None) -> int:
             sumo_bin=args.sumo_bin,
             sumo_version=sumo_version(args.sumo_bin),
             output_dir=args.out,
+            backfill_command=None if args.no_backfill or args.once else backfill_command(args),
         )
         loop = LiveLoop(CLIENTS[args.source](args.source_url or DEFAULT_SOURCE_URLS[args.source]), settings)
     except (BaselineNotStarted, ChainError, ValueError, OSError) as exc:

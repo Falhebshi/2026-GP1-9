@@ -34,6 +34,13 @@ What the loop does, and why:
   the day (02:45), as far back as the intervals can be built, and shows
   the newest interval at once. The warm-up runs SUMO only, so it takes a
   few minutes; it gives the chain the queues the day's chain would have.
+- Filling in after a restart: a chain started during the day shows only
+  its newest interval at first. After its first update the loop starts a
+  filler (simulation/live/backfill.py), a separate low-priority process
+  that simulates the stretches of the last 24 hours no run covers and
+  publishes them into a folder of its own; the loop moves each finished
+  stretch into live/earlier/, where the page reads it. The live updates
+  go on meanwhile.
 - Cleaning up: the FCD of a segment is deleted once it is older than the
   45 minutes the KPIs and playback read; the last KEEP_STATES saved
   states are kept, so a segment can be rerun; trip information and
@@ -54,6 +61,7 @@ import httpx2
 
 from jaadah.mapping.loader import load_network_mappings
 from jaadah.sumo_demand.planner import compute_free_flow_times
+from simulation.live.backfill import STAGING_DIR, WORK_DIR, FillerJob, busy_flag, remove_filler_files
 from simulation.live.chain import (
     INTERVAL,
     RECORD_FILE as CHAIN_FILE,
@@ -118,6 +126,11 @@ class LoopSettings:
     output_dir: Path | None = None
     history_days: int = HISTORY_DAYS
     restart_warmup_intervals: int | None = RESTART_WARMUP_INTERVALS
+    # "_B" for a filler's chains (simulation/live/backfill.py), so their run IDs never match the loop's
+    run_tag: str = ""
+    # The command that starts a filler (simulation/scripts/run_backfill.py with the loop's
+    # settings), or None for no filling in. run_live.py sets it; tests and fillers leave it None.
+    backfill_command: list[str] | None = None
 
 
 class LiveLoop:
@@ -140,6 +153,11 @@ class LiveLoop:
         self.failures = 0
         self._built: dict[datetime, object] = {}  # demand built while choosing a warm-up
         self.clock_offset_s = 0
+        self.filler: FillerJob | None = None
+        self._freeze_warned = False
+        self._look_for_gaps = True  # once the loop has published, and after each new chain's first update
+        if settings.backfill_command:
+            self._keep_filled()  # left by a filler that was stopped with its loop
 
     # ------------------------------------------------------------
     # chains
@@ -172,7 +190,7 @@ class LiveLoop:
 
     def _new_chain(self, epoch: datetime, warmup_s: float = WARMUP_S, restart: bool = False) -> ChainRecord:
         shown_from = epoch + timedelta(seconds=warmup_s) if restart else None
-        run_id = run_id_of(epoch, self.settings.seed, shown_from)
+        run_id = run_id_of(epoch, self.settings.seed, shown_from, self.settings.run_tag)
         record = ChainRecord(
             run_id=run_id,
             scenario_id=run_id.replace("RUN_LIVE_", "SCN_LIVE_").rsplit("_S", 1)[0],
@@ -211,7 +229,14 @@ class LiveLoop:
         published in run.json.
         """
 
+        try:
+            return self._step()
+        finally:
+            self._set_busy(False)
+
+    def _step(self) -> dict:
         self._built = {}
+        self._poll_filler()
         latest = self.client.fetch_latest_available_timestamp()
         self.clock_offset_s = self._clock_offset_s()
         if latest is None:
@@ -228,6 +253,7 @@ class LiveLoop:
             record = self.record
 
             if record is None or self.paused:
+                self._set_busy(True)
                 started = self._start_at_newest(latest)
                 if not started:
                     return self._current_state()
@@ -245,9 +271,11 @@ class LiveLoop:
                 continue
 
             if interval_end > latest:
+                self._fill_in_gaps()
                 return self._publish_state("running", "Up to date; the next interval is due at "
                                            f"{(interval_end).strftime('%H:%M')} (data time).")
 
+            self._set_busy(True)
             demand = self._build(interval_end, latest)
             if not demand.complete:
                 self._pause(interval_end, demand.problems)
@@ -361,6 +389,8 @@ class LiveLoop:
                 record, folder, folder / "demand", result.generated,
                 self._state("running", "Updated."),
             )
+            if interval_end == record.analysis_start_time + INTERVAL:
+                self._look_for_gaps = True  # a new chain's first update: the hours before it may be empty
             # the interval before the newest is final now: what the page shows for it from here on
             final_start = interval_end - 2 * INTERVAL
             if final_start >= record.analysis_start_time:
@@ -417,7 +447,12 @@ class LiveLoop:
                 f"{self.record.next_interval_end().strftime('%H:%M')} (data time).",
             )
 
-        self.publisher.publish_state(payload)
+        try:
+            self.publisher.publish_state(payload)
+        except OSError as exc:
+            # Only the status could not be written (a file in use, for example); the
+            # next pass, 10 s later, reports again. Not a failed update.
+            log.warning("the loop's status could not be written to run.json: %s", exc)
         return payload
 
     def _current_state(self) -> dict:
@@ -426,7 +461,134 @@ class LiveLoop:
         return self._state("waiting", "Waiting for traffic data.")
 
     def stop(self, reason: str = "The live loop was stopped.") -> None:
+        self._stop_filler()
         self._publish_state("stopped", reason)
+
+    def _stop_filler(self) -> None:
+        if self.filler is not None:
+            self.filler.stop()
+            self.filler = None
+            self._keep_filled()
+
+    # ------------------------------------------------------------
+    # filling in the timeline (simulation/live/backfill.py)
+    # ------------------------------------------------------------
+
+    def _set_busy(self, busy: bool) -> None:
+        """
+        While the loop updates, freeze a running filler and its SUMO run
+        (simulation/live/freeze.py), so a live update has the computer to
+        itself; let it go on afterwards. The busy flag, which makes the
+        filler wait before its next interval, stays as a fallback for a
+        filler that could not be frozen.
+        """
+
+        if self.filler is None and not busy:
+            busy_flag(self._filler_folders()[1]).unlink(missing_ok=True)
+            return
+        if self.filler is None:
+            return
+        if busy:
+            if not self.filler.freeze() and self.filler.running() and not self._freeze_warned:
+                log.warning("the filler could not be frozen; it only waits between its intervals")
+                self._freeze_warned = True
+        else:
+            self.filler.thaw()
+        flag = busy_flag(self._filler_folders()[1])
+        try:
+            if busy:
+                flag.parent.mkdir(parents=True, exist_ok=True)
+                flag.write_text(self.now().isoformat() + "\n", encoding="utf-8")
+            else:
+                flag.unlink(missing_ok=True)
+        except OSError as exc:  # the filler then just does not wait
+            log.debug("the busy flag could not be changed: %s", exc)
+
+    def _keep_filled(self) -> None:
+        """
+        Move every interval a stopped filler had published onto the page
+        (into live/earlier/), finished stretches and the one it was
+        filling alike, then remove its files. A stretch it had not
+        finished ends at its last published interval, which stays
+        provisional, as a stopped chain's does; the next filler fills
+        what is left.
+        """
+
+        staging, work = self._filler_folders()
+        newest_end = self.record.last_interval_end if self.record is not None else None
+        try:
+            if newest_end is not None and staging.is_dir():
+                for folder in sorted(item for item in staging.iterdir() if item.is_dir()):
+                    if ((folder / "live") / "run.json").is_file():
+                        moved = self.publisher.register_backfill(folder / "live", newest_end)
+                        log.info("kept what the filler had filled in: %s", ", ".join(moved))
+        except Exception:  # noqa: BLE001 - never stops the loop; the gaps are filled again later
+            log.exception("what the filler had filled in could not be kept")
+        remove_filler_files(staging, work)
+
+    def _filler_folders(self) -> tuple[Path, Path]:
+        """Where a filler publishes (inside live/, never read by the page) and keeps its working files."""
+
+        return self.publisher.output_dir / STAGING_DIR, self.work_root / WORK_DIR
+
+    def _fill_in_gaps(self) -> None:
+        """
+        Start a filler for the stretches of the last 24 hours no published
+        run covers, if there are any. The loop looks once it has published
+        and after each new chain's first update; not again after a filler
+        finishes, so an interval that cannot be built (no data) is not
+        tried over and over.
+        """
+
+        if not self.settings.backfill_command or self.filler is not None or not self._look_for_gaps:
+            return
+        try:
+            self._start_filler()
+        except Exception:  # noqa: BLE001 - filling in must never count as a failed update
+            log.exception("the filler could not start; the gaps stay empty")
+
+    def _start_filler(self) -> None:
+        record = self.record
+        if record is None or record.last_interval_end is None or self.publisher.published_run_id() != record.run_id:
+            return
+        self._look_for_gaps = False
+
+        ranges = self.publisher.missing_ranges(record.last_interval_end)
+        if not ranges:
+            return
+        log.info(
+            "filling in %d stretch(es) of the last 24 hours: %s", len(ranges),
+            ", ".join(f"{start:%d %b %H:%M}-{end:%H:%M}" for start, end in ranges),
+        )
+        self.filler = FillerJob.start(self.settings.backfill_command, ranges, *self._filler_folders())
+
+    def _poll_filler(self) -> None:
+        """Move the stretches the filler has finished into live/earlier/; forget the filler once it has ended."""
+
+        job = self.filler
+        if job is None or self.record is None or self.record.last_interval_end is None:
+            return
+        try:
+            self._register_filled(job)
+        except Exception:  # noqa: BLE001 - filling in must never stop the live updates
+            log.exception("the filled-in runs could not be moved into the page's folder; the filler is stopped")
+            job.stop()
+            self.filler = None
+            remove_filler_files(job.staging_root, job.work_root)
+
+    def _register_filled(self, job: FillerJob) -> None:
+        ended = not job.running()
+        for folder in job.finished():
+            moved = self.publisher.register_backfill(folder / "live", self.record.last_interval_end)
+            log.info("filled in: %s", ", ".join(moved) or "nothing could be built")
+            job.registered.add(folder.name)
+            shutil.rmtree(folder, ignore_errors=True)
+        if ended:
+            if job.process.returncode != 0:
+                log.warning("the filler stopped with exit code %s; what it had published is kept",
+                            job.process.returncode)
+            self.filler = None
+            self._keep_filled()
 
     def _clean(self, record: ChainRecord) -> None:
         folder = self.chain_dir(record)
@@ -463,6 +625,9 @@ class LiveLoop:
                 time.sleep(poll_s)
         except KeyboardInterrupt:
             self.stop()
+        finally:
+            # However the loop ends, its filler ends with it: nothing else would move its runs in
+            self._stop_filler()
 
     def pass_once(self) -> dict | None:
         """

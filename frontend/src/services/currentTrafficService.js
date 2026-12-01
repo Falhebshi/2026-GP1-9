@@ -23,12 +23,13 @@
 //         simulatedUntilSeconds,         where the simulation stopped, in seconds from the run
 //                                        start (the warm-up)
 //         version }                      changes whenever a new interval is published
-//     previous: null, or for a live run the run before it, while it is less than 24 hours old
-//       (live/previous/): { scenario: 'live/previous', run, hasKpis, isTest, intervals,
-//       timeline } as below, with only the intervals before the newest run's first one
+//     previous: null, or for a live run the run just before it, while it is less than 24 hours old
+//       (usually live/previous/; after a restart, the run that filled in the hours before it, in
+//       live/earlier/): { scenario, run, hasKpis, isTest, intervals, timeline } as below, with
+//       only the intervals before the newest run's first one. scenario is the run's folder
 //     earlier: [], or for a live run the runs before previous (after restarts), oldest first, in
-//       the same form, with scenario 'live/earlier/<run ID>'; each with only the intervals before
-//       the next run's first one
+//       the same form, with scenario 'live/previous' or 'live/earlier/<run ID>'; each with only
+//       the intervals before the next run's first one
 //     intersection: { id, center, bounds, name, area, approaches, signalType },
 //     run: { id, status, failureReason, start, duration, intervalSeconds, analysisStartSeconds },
 //                                        null when there is no run yet. status 'completed',
@@ -308,7 +309,11 @@ export async function getCurrentTraffic() {
       if (!olderRun || olderRun.run_id === run.run_id || olderRun.status === 'failed') continue
       older.push(await runView(folder, name, olderRun, approaches, demo, 'completed'))
     }
-    // newest first, so each run is cut where the run after it starts
+    // In the order of the moment each run starts showing: a run that filled in the timeline after
+    // a restart is in earlier/ but comes after the run in previous/, and every chain of a day has
+    // the same run start (02:45). Then newest first, so each run is cut where the run after it
+    // starts
+    older.sort((a, b) => Date.parse(a.run.start) - Date.parse(b.run.start))
     let nextStart = current.intervals[0] ? Date.parse(current.intervals[0].start) : Infinity
     const kept = []
     for (const view of older.reverse()) {
@@ -317,7 +322,9 @@ export async function getCurrentTraffic() {
       kept.unshift({ ...view, intervals, timeline: intervals.map(timelineBar) })
       nextStart = Date.parse(intervals[0].start)
     }
-    if (kept.length && kept[kept.length - 1].scenario === 'live/previous') previous = kept.pop()
+    // previous: the run just before the newest one, whichever folder it is in; the live clock
+    // plays it in the minutes before it reaches the newest run
+    if (kept.length) previous = kept.pop()
     earlier = kept
   }
 

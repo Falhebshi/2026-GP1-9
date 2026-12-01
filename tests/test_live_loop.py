@@ -173,7 +173,7 @@ def make_loop(client, tmp_path) -> LiveLoop:
     return LiveLoop(client, LoopSettings(
         source="rcrc", work_root=tmp_path / "work", mapping_path=MAPPING, network_path=NETWORK,
         sumo_version="1.27.1", output_dir=tmp_path / "live",
-        restart_warmup_intervals=4,  # an hour, so the tests stay quick; the loop uses 3 hours
+        restart_warmup_intervals=4,  # an hour, so the tests stay quick; the loop warms up from 02:45
     ))
 
 
